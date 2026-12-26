@@ -32,7 +32,7 @@
   <a href="https://discord.gg/pAbnFJrkgZ">Join Discord</a>
 </p>
 
-Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules for tool calls, or investigate why a run failed. All seven extensions ship in one Python package. Install only the dependencies you need.
+Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules for tool calls, or investigate why a run failed. All eight extensions ship in one Python package. Install only the dependencies you need.
 
 ## Extensions
 
@@ -40,6 +40,7 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules
 | --- | --- | --- |
 | [Monty](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/monty) | Run Python locally in a sandbox without a cloud account. | `monty` |
 | [boxd](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/boxd) | Run commands on a reusable machine and keep files between tool calls. | `boxd` |
+| [BlinkVM](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/blinkvm) | Run code and shell commands in a cloud Linux microVM and keep files between tool calls. | `blinkvm` |
 | [E2B](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/e2b) | Run code and shell commands in a cloud sandbox built from an E2B template. | `e2b` |
 | [Tenki](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tenki) | Run commands in a cloud sandbox with configurable CPU, memory, and disk limits. | `tenki` |
 | [TealTiger](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
