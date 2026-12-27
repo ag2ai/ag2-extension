@@ -32,7 +32,7 @@
   <a href="https://discord.gg/pAbnFJrkgZ">Join Discord</a>
 </p>
 
-Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules for tool calls, or investigate why a run failed. All seven extensions ship in one Python package. Install only the dependencies you need.
+Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, connect them to a website's knowledge base, set rules for tool calls, or investigate why a run failed. All eight extensions ship in one Python package. Install only the dependencies you need.
 
 ## Extensions
 
@@ -45,6 +45,7 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules
 | [TealTiger](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
 | [Compaction verifier](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/compaction_verifier) | Compare blocked and repeated tool calls with full and compacted conversation histories. | None |
 | [mi4afa](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/mi4afa) | Use model activations to identify which agent and turn likely caused a failure. | `mi4afa` |
+| [Asyntai toolkit](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/asyntai) | Ask a website's [Asyntai](https://asyntai.com) knowledge base, add to it, and read chat leads and conversations. | None |
 
 ## Getting started
 
@@ -56,7 +57,7 @@ Use **Python 3.11+**. This command installs the package from GitHub with the Mon
 python -m pip install "ag2-extensions[monty] @ https://github.com/ag2ai/ag2-extensions/archive/refs/heads/main.zip"
 ```
 
-Replace `[monty]` with another extra or combine extras like `[monty,e2b]`. For TealTiger and the compaction verifier, remove `[monty]` from the command.
+Replace `[monty]` with another extra or combine extras like `[monty,e2b]`. For TealTiger, the compaction verifier, and the Asyntai toolkit, remove `[monty]` from the command.
 
 From a local checkout, use `python -m pip install .` for the base package or `python -m pip install ".[monty]"` for the examples below.
 
