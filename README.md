@@ -32,7 +32,7 @@
   <a href="https://discord.gg/pAbnFJrkgZ">Join Discord</a>
 </p>
 
-Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules for tool calls, or investigate why a run failed. All seven extensions ship in one Python package. Install only the dependencies you need.
+Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules for tool calls, or investigate why a run failed. All eight extensions ship in one Python package. Install only the dependencies you need.
 
 ## Extensions
 
@@ -41,6 +41,7 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules
 | [Monty](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/monty) | Run Python locally in a sandbox without a cloud account. | `monty` |
 | [boxd](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/boxd) | Run commands on a reusable machine and keep files between tool calls. | `boxd` |
 | [E2B](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/e2b) | Run code and shell commands in a cloud sandbox built from an E2B template. | `e2b` |
+| [kosa8](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/kosa8) | Run commands and code in a microVM sandbox that keeps files between tool calls and can sleep, fork and restrict egress. | None |
 | [Tenki](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tenki) | Run commands in a cloud sandbox with configurable CPU, memory, and disk limits. | `tenki` |
 | [TealTiger](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
 | [Compaction verifier](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/compaction_verifier) | Compare blocked and repeated tool calls with full and compacted conversation histories. | None |
@@ -56,7 +57,7 @@ Use **Python 3.11+**. This command installs the package from GitHub with the Mon
 python -m pip install "ag2-extensions[monty] @ https://github.com/ag2ai/ag2-extensions/archive/refs/heads/main.zip"
 ```
 
-Replace `[monty]` with another extra or combine extras like `[monty,e2b]`. For TealTiger and the compaction verifier, remove `[monty]` from the command.
+Replace `[monty]` with another extra or combine extras like `[monty,e2b]`. For kosa8, TealTiger and the compaction verifier, remove `[monty]` from the command.
 
 From a local checkout, use `python -m pip install .` for the base package or `python -m pip install ".[monty]"` for the examples below.
 
