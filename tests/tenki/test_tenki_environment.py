@@ -186,3 +186,28 @@ class TestDeepcopy:
     def test_tool_backed_by_environment_is_deepcopyable(self) -> None:
         tool = SandboxShellTool(TenkiEnvironment(api_key="test"))
         assert isinstance(deepcopy(tool), SandboxShellTool)
+
+
+class TestBackendIdentity:
+    def test_distinct_configs_produce_distinct_identities(self) -> None:
+        identities = {
+            "default": TenkiEnvironment().backend_identity(),
+            "api_key": TenkiEnvironment(api_key="secret-key").backend_identity(),
+            "api_url": TenkiEnvironment(api_url="https://alt.tenki.dev").backend_identity(),
+            "workspace_id": TenkiEnvironment(workspace_id="ws-2").backend_identity(),
+            "name": TenkiEnvironment(name="other").backend_identity(),
+            "image": TenkiEnvironment(image="custom:latest").backend_identity(),
+            "env_vars": TenkiEnvironment(env_vars={"MODE": "unsafe"}).backend_identity(),
+            "workdir": TenkiEnvironment(workdir="/app").backend_identity(),
+            "variable_image": TenkiEnvironment(image=Variable("tenki_image")).backend_identity(),
+        }
+        assert len(set(identities.values())) == len(identities)
+        assert "secret-key" not in identities["api_key"]
+        assert "unsafe" not in identities["env_vars"]
+
+    def test_equivalent_configs_produce_same_identity(self) -> None:
+        assert TenkiEnvironment(env_vars=None).backend_identity() == TenkiEnvironment(env_vars={}).backend_identity()
+        assert (
+            TenkiEnvironment(env_vars={"A": "1", "B": "2"}).backend_identity()
+            == TenkiEnvironment(env_vars={"B": "2", "A": "1"}).backend_identity()
+        )

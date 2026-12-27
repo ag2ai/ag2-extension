@@ -288,3 +288,29 @@ class TestDeepcopy:
     def test_tool_backed_by_environment_is_deepcopyable(self) -> None:
         tool = SandboxShellTool(BoxdEnvironment(api_key="test"))
         assert isinstance(deepcopy(tool), SandboxShellTool)
+
+
+class TestBackendIdentity:
+    def test_distinct_configs_produce_distinct_identities(self) -> None:
+        identities = {
+            "default": BoxdEnvironment().backend_identity(),
+            "api_key": BoxdEnvironment(api_key="secret-key").backend_identity(),
+            "base_url": BoxdEnvironment(base_url="https://alt.boxd.sh").backend_identity(),
+            "region": BoxdEnvironment(region="fra").backend_identity(),
+            "name": BoxdEnvironment(name="worker-1").backend_identity(),
+            "image": BoxdEnvironment(image="custom:latest").backend_identity(),
+            "env_vars": BoxdEnvironment(env_vars={"MODE": "unsafe"}).backend_identity(),
+            "not_isolated": BoxdEnvironment(isolated=False).backend_identity(),
+            "workdir": BoxdEnvironment(workdir="/app").backend_identity(),
+            "variable_image": BoxdEnvironment(image=Variable("boxd_image")).backend_identity(),
+        }
+        assert len(set(identities.values())) == len(identities)
+        assert "secret-key" not in identities["api_key"]
+        assert "unsafe" not in identities["env_vars"]
+
+    def test_equivalent_configs_produce_same_identity(self) -> None:
+        assert BoxdEnvironment(env_vars=None).backend_identity() == BoxdEnvironment(env_vars={}).backend_identity()
+        assert (
+            BoxdEnvironment(env_vars={"A": "1", "B": "2"}).backend_identity()
+            == BoxdEnvironment(env_vars={"B": "2", "A": "1"}).backend_identity()
+        )
