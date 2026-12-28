@@ -42,6 +42,11 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+afalens = [
+    { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
+    { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "sys_platform == 'linux'" },
+    { name = "transformers" },
+]
 boxd = [
     { name = "boxd" },
 ]
@@ -111,11 +116,14 @@ requires-dist = [
     { name = "pydantic-monty", marker = "extra == 'monty'", specifier = ">=1.7.0,<2" },
     { name = "safetensors", marker = "extra == 'mi4afa'", specifier = ">=0.4.3,<1" },
     { name = "tenki", marker = "extra == 'tenki'", specifier = ">=1.4.0,<2" },
+    { name = "torch", marker = "sys_platform == 'linux' and extra == 'afalens'", specifier = ">=2.5,<3", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torch", marker = "sys_platform == 'linux' and extra == 'mi4afa'", specifier = ">=2.5,<3", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "torch", marker = "sys_platform != 'linux' and extra == 'afalens'", specifier = ">=2.5,<3" },
     { name = "torch", marker = "sys_platform != 'linux' and extra == 'mi4afa'", specifier = ">=2.5,<3" },
+    { name = "transformers", marker = "extra == 'afalens'", specifier = ">=4.57,<6" },
     { name = "transformers", marker = "extra == 'mi4afa'", specifier = ">=4.57,<6" },
 ]
-provides-extras = ["boxd", "e2b", "mi4afa", "monty", "tenki"]
+provides-extras = ["afalens", "boxd", "e2b", "mi4afa", "monty", "tenki"]
 
 [package.metadata.requires-dev]
 dev = [
