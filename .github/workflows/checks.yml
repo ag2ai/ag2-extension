@@ -94,6 +94,34 @@ jobs:
       - name: Test all extensions
         run: uv run --locked --no-default-groups --group test --all-extras pytest
 
+  code-mode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: extensions
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ag2ai/ag2
+          ref: 6346fada8fead39e76f310752ae200e0415337e6 # ag2ai/ag2#3956
+          path: host
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+          enable-cache: false
+      - name: Build and test both candidate wheels with Monty
+        working-directory: extensions
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/wheels" ../host
+          uv build --wheel --out-dir "$RUNNER_TEMP/wheels"
+          extension=("$RUNNER_TEMP"/wheels/ag2_extensions-*.whl)
+          uv venv
+          uv pip install --group test "$RUNNER_TEMP"/wheels/ag2-*.whl "${extension[0]}[monty]"
+          .venv/bin/python -I -m pytest --import-mode=importlib acceptance/test_code_mode.py
+
   coverage:
     needs: tests
     runs-on: ubuntu-latest
@@ -154,7 +182,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [quality, type-check, tests, compatibility, coverage, codeql]
+    needs: [quality, type-check, tests, compatibility, code-mode, coverage, codeql]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

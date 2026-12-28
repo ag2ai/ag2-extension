@@ -128,6 +128,8 @@ The session returned by `open_interpreter(context)` also implements AG2's `Callb
 
 Each program gets fresh variables and its own `tools` module. Use `scope="call"` and leave `tools` out of `inputs`. Choose distinct Python identifiers in Unicode NFKC form, without a leading underscore. Callback programs ignore `external_lookup` and `external_modules` and return printed text followed by the final expression. The caller sets the overall deadline, for example with `asyncio.timeout()`.
 
+The [Code Mode example](acceptance/README.md) shows how an agent can look up a customer and total paid orders in one program. It uses candidate wheels of AG2 and this extension. The example requires the pending AG2 `CodeModeTool` API.
+
 ## Development
 
 From the repository root, use [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/):
