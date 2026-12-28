@@ -122,6 +122,8 @@ asyncio.run(main())
 
 Monty starts a fresh Python session for each call. To share state across successful calls in the same agent turn, use `MontyEnvironment(scope="turn")`. This requires [AG2 turn state support](https://github.com/ag2ai/ag2/pull/3884), which AG2 1.4.4 does not provide.
 
+If your AG2 version includes [`CodeModeTool`](https://github.com/ag2ai/ag2/blob/6346fada8fead39e76f310752ae200e0415337e6/website/docs/user-guide/tools/code_execution.mdx#call-host-functions-from-python), Monty programs can call the host functions you select. Use the default `scope="call"` for Code Mode.
+
 ## Development
 
 From the repository root, use [uv](https://docs.astral.sh/uv/) and [just](https://just.systems/):
