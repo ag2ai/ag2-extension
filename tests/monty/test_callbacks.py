@@ -5,6 +5,7 @@
 import asyncio
 import gc
 import weakref
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
 
@@ -16,7 +17,7 @@ from ag2.tools.sandbox import CallbackSandbox
 from ag2.tools.types import FunctionDefinition
 from pydantic import JsonValue
 
-from ag2_extensions.monty import MontyEnvironment
+from ag2_extensions.monty import MontyEnvironment, MontyMount
 
 monty = pytest.importorskip("pydantic_monty")
 pytestmark = pytest.mark.asyncio
@@ -91,6 +92,26 @@ async def test_only_declared_methods_can_reach_the_host() -> None:
         callback.assert_awaited_once_with("lookup", {})
         other.assert_not_called()
         assert await session.run_code("import tools\ntools.lookup() + hidden()", "python") == CodeRunResult("246", 0)
+
+
+@pytest.mark.parametrize(("cwd", "expected"), [(None, "work"), ("/other", "other")])
+async def test_callback_relative_paths_use_first_mount_or_explicit_cwd(
+    tmp_path: Path, cwd: str | None, expected: str
+) -> None:
+    mounts = []
+    for name in ("work", "other"):
+        directory = tmp_path / name
+        directory.mkdir()
+        (directory / "report.txt").write_text(name)
+        mounts.append(MontyMount(host_path=directory, virtual_path=f"/{name}"))
+
+    async with MontyEnvironment(mount=mounts, cwd=cwd) as env, env.open_interpreter() as session:
+        result = await session.run_code_with_callbacks(
+            "path = await tools.lookup()\nopen(path).read()",
+            functions=LOOKUP,
+            callback=AsyncMock(return_value="report.txt"),
+        )
+        assert result == CodeRunResult(expected, 0)
 
 
 async def test_reserved_input_is_rejected_only_for_callbacks() -> None:

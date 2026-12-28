@@ -220,16 +220,16 @@ class _MontySandbox:
                 ) as session:
                     if self.turn_state is not None:
                         await self._restore_turn(session)
-                    if tools is not None:
-                        # Keep the user's line numbers intact and bind tools before their code runs.
-                        await session.feed_run("import tools", skip_type_check=self.skip_type_check)
                     with ExitStack() as stack:
-                        mounts = [stack.enter_context(spec._open()) for spec in self.mounts]
+                        mounts = [stack.enter_context(spec._open()) for spec in self.mounts] or None
+                        if tools is not None:
+                            # Import separately to preserve line numbers. Monty picks the default cwd on the first feed.
+                            await session.feed_run("import tools", mount=mounts, skip_type_check=self.skip_type_check)
                         value = await session.feed_run(
                             code,
                             print_callback=output if callback is None else callback,
                             skip_type_check=self.skip_type_check,
-                            mount=mounts or None,
+                            mount=mounts,
                             cwd=self.cwd,
                             os=self.os,
                             inputs=inputs,
