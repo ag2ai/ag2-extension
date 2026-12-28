@@ -18,11 +18,12 @@ import time
 
 import pytest
 from ag2 import Agent
-from ag2.events import ToolCallEvent
+from ag2.events import ToolCallEvent, ToolErrorEvent, ToolResultEvent, ToolResultsEvent
 from ag2.testing import TestConfig, TrackingConfig
 from dirty_equals import IsList, IsPartialDataclass, IsStr
 
 from ag2_extensions.tealtiger import GovernanceMode, GovernancePolicy, TealTigerMiddleware
+from tests._gate import Gate
 
 
 class TestRateLimitValidation:
@@ -185,6 +186,35 @@ class TestPerToolRateLimit:
             IsPartialDataclass(tool_name="read_file", action="ALLOW"),
         ]
 
+    async def test_rate_limit_denial_leaves_budget_for_another_tool(self) -> None:
+        async def search() -> str:
+            return "results"
+
+        async def read_file() -> str:
+            return "contents"
+
+        governance = TealTigerMiddleware(
+            [GovernancePolicy.rate_limit(1, 60, tool="search", on_exceeded="deny")],
+            budget_limit=2.0,
+            cost_per_call=1.0,
+        )
+        requests = [ToolCallEvent(name) for name in ("search", "search", "read_file")]
+        agent = Agent(
+            "assistant",
+            config=TestConfig(*requests, "Done", raise_tool_errors=False),
+            tools=[search, read_file],
+            middleware=[governance],
+        )
+
+        await agent.ask("Search twice, then read the file")
+
+        assert governance.decisions == [
+            IsPartialDataclass(action="ALLOW"),
+            IsPartialDataclass(action="DENY", reason_codes=["RATE_LIMIT_EXCEEDED"]),
+            IsPartialDataclass(tool_name="read_file", action="ALLOW"),
+        ]
+        assert governance.total_cost == 2.0
+
     async def test_pattern_caps_a_family_together(self):
         def db_read(key: str = "") -> str:
             return "row"
@@ -294,13 +324,65 @@ class TestRateLimitWaits:
         # wait it served is on the record rather than being silent latency.
         assert reply.body == "Done."
         assert elapsed >= 0.08
-        assert governance.decisions == [
-            IsPartialDataclass(action="ALLOW", reason_codes=["POLICY_ALLOW"]),
-            IsPartialDataclass(
-                action="ALLOW",
-                reason_codes=["POLICY_ALLOW", IsStr(regex=r"RATE_LIMIT_WAIT:[0-9.]+s")],
-            ),
-        ]
+        first, delayed = governance.decisions
+        assert first == IsPartialDataclass(action="ALLOW", reason_codes=["POLICY_ALLOW"])
+        assert delayed.action == "ALLOW"
+        allowed, *waits = delayed.reason_codes
+        assert allowed == "POLICY_ALLOW"
+        assert waits and all(wait == IsStr(regex=r"RATE_LIMIT_WAIT:\d+\.\d+s") for wait in waits)
+
+    @pytest.mark.parametrize(
+        ("policies", "budget"),
+        [
+            pytest.param([GovernancePolicy.cost_limit(2.0)], float("inf"), id="cost_limit"),
+            pytest.param([], 2.0, id="budget_limit"),
+        ],
+    )
+    async def test_waiting_calls_reserve_budget(self, policies: list[GovernancePolicy], budget: float) -> None:
+        async def search() -> str:
+            return "results"
+
+        governance = TealTigerMiddleware(
+            [*policies, GovernancePolicy.rate_limit(1, 0.1)], budget_limit=budget, cost_per_call=1.0
+        )
+        requests = [ToolCallEvent("search") for _ in range(4)]
+        config = TrackingConfig(TestConfig(requests, "Done", raise_tool_errors=False))
+        agent = Agent("assistant", config=config, tools=[search], middleware=[governance])
+
+        await agent.ask("Search four times")
+
+        assert governance.total_cost == 2.0
+        decisions = governance.decisions
+        assert any(code.startswith("RATE_LIMIT_WAIT:") for decision in decisions for code in decision.reason_codes)
+        denied = [decision.reason_codes for decision in decisions if decision.action == "DENY"]
+        assert denied == [["BUDGET_EXCEEDED"], ["BUDGET_EXCEEDED"]]
+        _, follow_up = config.calls
+        batch = follow_up.messages[-1]
+        assert isinstance(batch, ToolResultsEvent)
+        assert sum(type(result) is ToolResultEvent for result in batch.results) == 2
+        assert sum(type(result) is ToolErrorEvent for result in batch.results) == 2
+
+    async def test_cancellation_refunds_only_the_waiting_call(self) -> None:
+        gate = Gate()
+
+        async def gated_search() -> str:
+            await gate.pause()
+            return "results"
+
+        governance = TealTigerMiddleware([GovernancePolicy.rate_limit(1, 60)], cost_per_call=1.0)
+        requests = [ToolCallEvent("gated_search") for _ in range(2)]
+        agent = Agent("assistant", config=TestConfig(requests, "Done"), tools=[gated_search], middleware=[governance])
+
+        async with asyncio.TaskGroup() as group:
+            task = group.create_task(agent.ask("Search twice"))
+            await gate.wait_until_running()
+            # Both calls have reserved budget, but only one has entered the tool.
+            assert governance.total_cost == 2.0
+            assert len(governance.decisions) == 1
+            task.cancel()
+
+        assert task.cancelled()
+        assert governance.total_cost == 1.0
 
     async def test_a_wait_longer_than_max_wait_seconds_denies_instead_of_stalling(self):
         def search(query: str = "") -> str:
