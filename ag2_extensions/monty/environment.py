@@ -178,7 +178,7 @@ class _MontySandbox:
         if language != "python":
             return CodeRunResult("Monty only supports Python", 2)
 
-        return await self._run(code, timeout=timeout)
+        return await self._run(code, inputs=self.inputs, timeout=timeout)
 
     async def run_code_with_callbacks(
         self, code: str, *, functions: Sequence[FunctionDefinition], callback: HostCallback
@@ -188,13 +188,20 @@ class _MontySandbox:
             raise RuntimeError("Monty sandbox is not open")
         if self.turn_state is not None:
             raise ValueError("Monty callbacks require scope='call' and cannot use scope='turn'")
-        if self.inputs is not None and "tools" in self.inputs:
+        # Snapshot the bindings before waiting for a worker. The caller may reuse the input dict.
+        inputs = self.inputs.copy() if self.inputs is not None else {}
+        if "tools" in inputs:
             raise ValueError("Monty reserves the 'tools' input for callbacks")
 
-        return await run_with_tools(functions, callback, lambda tools: self._run(code, tools=tools))
+        return await run_with_tools(functions, callback, lambda tools: self._run(code, inputs=inputs, tools=tools))
 
     async def _run(
-        self, code: str, *, timeout: float | None = None, tools: ExternalModule | None = None
+        self,
+        code: str,
+        *,
+        inputs: dict[str, Any] | None,
+        timeout: float | None = None,
+        tools: ExternalModule | None = None,
     ) -> CodeRunResult:
         # Monty caps bytes; the combined result budget counts Unicode characters.
         output = CollectString(max_bytes=4 * self._result_limit)
@@ -225,7 +232,7 @@ class _MontySandbox:
                             mount=mounts or None,
                             cwd=self.cwd,
                             os=self.os,
-                            inputs=self.inputs,
+                            inputs=inputs,
                             external_lookup=self.environment.external_lookup if tools is None else None,
                         )
                     result = self._result(output.output, value, 0)

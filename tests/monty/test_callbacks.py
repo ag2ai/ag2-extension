@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import asyncio
+import gc
+import weakref
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
 
@@ -101,7 +103,24 @@ async def test_reserved_input_is_rejected_only_for_callbacks() -> None:
         assert await session.run_code("tools", "python") == CodeRunResult("42", 0)
 
 
-@pytest.mark.parametrize("name", ["_private", "class", "not.valid", "lookup"])
+async def test_input_changes_while_queued_cannot_replace_tools() -> None:
+    inputs = {"value": 40}
+    queued = asyncio.Event()
+    async with MontyEnvironment(inputs=inputs) as env, env.open_interpreter() as session:
+
+        async def run() -> CodeRunResult:
+            queued.set()
+            return await session.run_code_with_callbacks(
+                "value + await tools.lookup()", functions=LOOKUP, callback=AsyncMock(return_value=2)
+            )
+
+        task = asyncio.create_task(run())
+        await queued.wait()
+        inputs["tools"] = 0
+        assert await task == CodeRunResult("42", 0)
+
+
+@pytest.mark.parametrize("name", ["_private", "class", "not.valid", "lookup", "\u212a"])
 async def test_invalid_or_duplicate_methods_fail_before_dispatch(name: str) -> None:
     callback = AsyncMock()
     async with MontyEnvironment() as env, env.open_interpreter() as session:
@@ -152,7 +171,8 @@ async def test_concurrent_invocations_complete_in_reverse_order() -> None:
         return "first"
 
     async with MontyEnvironment(max_processes=2) as env, env.open_interpreter() as session, asyncio.timeout(5):
-        code = "value = await tools.lookup()\nvalue"
+        # Dispatch again after the other invocation has already closed its binding.
+        code = "value = await tools.lookup()\nawait tools.lookup(previous=value)"
         async with asyncio.TaskGroup() as group:
             first = group.create_task(session.run_code_with_callbacks(code, functions=LOOKUP, callback=slow))
             await entered.wait()
@@ -186,6 +206,38 @@ async def test_program_exit_settles_unawaited_calls(ending: str) -> None:
         )
         assert settled.is_set()
         assert result.exit_code == (0 if ending == "42" else 1)
+
+
+async def test_terminal_host_signal_bypasses_guest_exception_handlers() -> None:
+    class FinalResult(BaseException):
+        pass
+
+    signal = FinalResult()
+    callback = AsyncMock(side_effect=signal)
+    async with MontyEnvironment() as env, env.open_interpreter() as session, asyncio.timeout(5):
+        with pytest.raises(FinalResult) as caught:
+            await session.run_code_with_callbacks(
+                "try:\n    await tools.lookup()\nexcept BaseException:\n    await tools.lookup()",
+                functions=LOOKUP,
+                callback=callback,
+            )
+        assert caught.value is signal
+        callback.assert_awaited_once_with("lookup", {})
+
+
+async def test_terminal_traceback_does_not_retain_host_callback() -> None:
+    class Host:
+        async def __call__(self, name: str, kwargs: dict[str, JsonValue]) -> None:
+            raise asyncio.CancelledError
+
+    async with MontyEnvironment() as env, env.open_interpreter() as session:
+        host = Host()
+        reference = weakref.ref(host)
+        with pytest.raises(asyncio.CancelledError):
+            await session.run_code_with_callbacks("await tools.lookup()", functions=LOOKUP, callback=host)
+        del host
+        gc.collect()
+        assert reference() is None
 
 
 @pytest.mark.parametrize("reason", ["cancel", "timeout", "terminal"])

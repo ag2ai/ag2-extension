@@ -8,6 +8,7 @@ import asyncio
 from collections.abc import Callable, Coroutine, Sequence
 from keyword import iskeyword
 from typing import Any
+from unicodedata import is_normalized
 
 from ag2.tools.code import CodeRunResult
 from ag2.tools.sandbox import HostCallback
@@ -65,8 +66,14 @@ async def run_with_tools(
     exports = {}
     for function in functions:
         name = function.name
-        # ExternalModule hides attributes starting with an underscore.
-        if not name.isidentifier() or iskeyword(name) or name.startswith("_") or name in exports:
+        # Python normalizes identifiers and ExternalModule hides private attributes.
+        if (
+            not name.isidentifier()
+            or not is_normalized("NFKC", name)
+            or iskeyword(name)
+            or name.startswith("_")
+            or name in exports
+        ):
             raise ValueError(f"Invalid or duplicate Monty tool name: {name!r}")
         exports[name] = bind(name)
 
@@ -82,6 +89,8 @@ async def run_with_tools(
         raise
     finally:
         active = None
+        # A terminal traceback can retain the host callback through its frames.
+        terminal = None
         if pending:
             for task in pending:
                 task.cancel()

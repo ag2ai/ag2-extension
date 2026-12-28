@@ -126,7 +126,7 @@ Monty starts a fresh Python session for each call. To share state across success
 
 The session returned by `open_interpreter(context)` also implements AG2's `CallbackSandbox`. Pass `functions` and an async `callback` to `run_code_with_callbacks`. A program can then call `await tools.lookup(email="user@example.org")` if the catalog includes `lookup`. The host receives the function name and JSON keyword arguments and returns a JSON value.
 
-Each program gets fresh variables and its own `tools` module. Use `scope="call"` and leave `tools` out of `inputs`. Function names must be distinct public Python identifiers. Callback programs ignore `external_lookup` and `external_modules` and return printed text followed by the final expression. The caller sets the overall deadline, for example with `asyncio.timeout()`.
+Each program gets fresh variables and its own `tools` module. Use `scope="call"` and leave `tools` out of `inputs`. Choose distinct Python identifiers in Unicode NFKC form, without a leading underscore. Callback programs ignore `external_lookup` and `external_modules` and return printed text followed by the final expression. The caller sets the overall deadline, for example with `asyncio.timeout()`.
 
 ## Development
 
