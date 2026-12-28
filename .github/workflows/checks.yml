@@ -105,7 +105,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ag2ai/ag2
-          ref: 6346fada8fead39e76f310752ae200e0415337e6 # ag2ai/ag2#3956
+          # CodeModeTool candidate from ag2ai/ag2#3956.
+          ref: 6346fada8fead39e76f310752ae200e0415337e6 # pragma: allowlist secret
           path: host
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -119,8 +120,8 @@ jobs:
           uv build --wheel --out-dir "$RUNNER_TEMP/wheels"
           extension=("$RUNNER_TEMP"/wheels/ag2_extensions-*.whl)
           uv venv
-          uv pip install --group test "$RUNNER_TEMP"/wheels/ag2-*.whl "${extension[0]}[monty]"
-          .venv/bin/python -I -m pytest --import-mode=importlib acceptance/test_code_mode.py
+          uv pip install --python .venv/bin/python --group test "$RUNNER_TEMP"/wheels/ag2-*.whl "${extension[0]}[monty]"
+          .venv/bin/python -I -m pytest --import-mode=importlib acceptance/test_code_mode.py tests/monty
 
   coverage:
     needs: tests

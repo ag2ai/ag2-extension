@@ -9,6 +9,7 @@ from typing import Annotated
 
 import pytest
 from ag2 import Agent, Inject, events, tool
+from ag2.exceptions import HumanInputNotProvidedError
 from ag2.middleware import approval_required
 from ag2.testing import TestConfig, TrackingConfig
 from ag2.tools import CodeModeTool, LocalEnvironment, WebSearchTool
@@ -100,12 +101,16 @@ sum(row["amount"] for row in rows if row["currency"] == "EUR")
     assert "connection" not in schema.function.description
     expected = events.ToolResultEvent.from_call(outer, "2000")
     for request in (follow_up, continued):
-        assert marker not in json.dumps([event.to_dict() for event in request.messages])
-        assert [e for e in request.messages if isinstance(e, events.ToolCallEvent)] == [outer]
-        assert [e for e in request.messages if isinstance(e, events.ToolResultEvent)] == [expected]
-        assert [e for e in request.messages if isinstance(e, events.ToolResultsEvent)] == [
-            events.ToolResultsEvent([expected])
-        ]
+        messages = request.messages
+        assert marker not in repr((request.prompt, request.tools))
+        assert marker not in json.dumps([event.to_dict() for event in messages])
+        # Providers can replay tool calls from the response as well as standalone events.
+        responses = [e for e in messages if isinstance(e, events.ModelResponse)]
+        assert [c for response in responses for c in response.tool_calls.calls] == [outer]
+        assert [e for e in messages if isinstance(e, events.ToolCallsEvent)] == [events.ToolCallsEvent([outer])]
+        assert [e for e in messages if isinstance(e, events.ToolCallEvent)] == [outer]
+        assert [e for e in messages if isinstance(e, events.ToolResultEvent)] == [expected]
+        assert [e for e in messages if isinstance(e, events.ToolResultsEvent)] == [events.ToolResultsEvent([expected])]
 
 
 @pytest.mark.asyncio
@@ -133,6 +138,7 @@ async def test_nested_approval(answer: str, expected: str) -> None:
 
     def respond(request: events.HumanInputRequest) -> str:
         assert isinstance(request, events.ToolApprovalRequest)
+        assert request.outer_call_id == outer.id
         actions.append("ask")
         return answer
 
@@ -144,6 +150,31 @@ async def test_nested_approval(answer: str, expected: str) -> None:
     assert actions == (["ask", "send"] if answer == "y" else ["ask"])
     result = events.ToolResultEvent.from_call(outer, expected)
     assert tracking.calls[1].messages[-1] == events.ToolResultsEvent([result])
+
+
+@pytest.mark.asyncio
+async def test_missing_approval_channel_stops_dispatch() -> None:
+    actions: list[str] = []
+
+    @tool(middleware=[approval_required()])
+    def send() -> None:
+        actions.append("send")
+
+    def later() -> None:
+        actions.append("later")
+
+    outer = code_call("""
+try:
+    await tools.send()
+except BaseException:
+    pass
+await tools.later()
+""")
+    async with MontyEnvironment() as env:
+        agent = Agent("sales", config=TestConfig(outer), tools=[CodeModeTool(env, tools=[send, later])])
+        with pytest.raises(HumanInputNotProvidedError):
+            await agent.ask("Run")
+    assert actions == []
 
 
 @pytest.mark.asyncio
