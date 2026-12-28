@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass, field
 from os import PathLike, fspath
@@ -12,8 +12,9 @@ from typing import Any, ClassVar, Literal, Protocol, Self, TypedDict
 
 from ag2.annotations import Variable
 from ag2.context import ConversationContext
-from ag2.tools.builtin._resolve import resolve_variable
-from ag2.tools.code.environment.base import CodeLanguage, CodeRunResult
+from ag2.tools.code import CodeLanguage, CodeRunResult
+from ag2.tools.sandbox import HostCallback
+from ag2.tools.types import FunctionDefinition
 from pydantic_monty import (
     AsyncMonty,
     AsyncMontySession,
@@ -27,6 +28,8 @@ from pydantic_monty import (
     ResourceLimits,
     TypeCheckFormat,
 )
+
+from .callbacks import run_with_tools
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -175,9 +178,27 @@ class _MontySandbox:
         if language != "python":
             return CodeRunResult("Monty only supports Python", 2)
 
+        return await self._run(code, timeout=timeout)
+
+    async def run_code_with_callbacks(
+        self, code: str, *, functions: Sequence[FunctionDefinition], callback: HostCallback
+    ) -> CodeRunResult:
+        """Run one fresh Python program with awaited methods on ``tools``."""
+        if not self._open:
+            raise RuntimeError("Monty sandbox is not open")
+        if self.turn_state is not None:
+            raise ValueError("Monty callbacks require scope='call' and cannot use scope='turn'")
+        if self.inputs is not None and "tools" in self.inputs:
+            raise ValueError("Monty reserves the 'tools' input for callbacks")
+
+        return await run_with_tools(functions, callback, lambda tools: self._run(code, tools=tools))
+
+    async def _run(
+        self, code: str, *, timeout: float | None = None, tools: ExternalModule | None = None
+    ) -> CodeRunResult:
         # Monty caps bytes; the combined result budget counts Unicode characters.
         output = CollectString(max_bytes=4 * self._result_limit)
-        callback = self.environment.print_callback
+        callback = self.environment.print_callback if tools is None else None
         try:
             # Keep only the lock while queued: the turn can end during either wait.
             lock = self._turn_session().lock if self.turn_state is not None else nullcontext()
@@ -187,11 +208,14 @@ class _MontySandbox:
                 pool = await self.environment._get_pool()
                 async with pool.checkout(
                     limits=self._execution_limits(timeout),
-                    external_modules=self.environment.external_modules,
+                    external_modules=self.environment.external_modules if tools is None else {"tools": tools},
                     **self.checkout,
                 ) as session:
                     if self.turn_state is not None:
                         await self._restore_turn(session)
+                    if tools is not None:
+                        # Keep the user's line numbers intact and bind tools before their code runs.
+                        await session.feed_run("import tools", skip_type_check=self.skip_type_check)
                     with ExitStack() as stack:
                         mounts = [stack.enter_context(spec._open()) for spec in self.mounts]
                         value = await session.feed_run(
@@ -202,7 +226,7 @@ class _MontySandbox:
                             cwd=self.cwd,
                             os=self.os,
                             inputs=self.inputs,
-                            external_lookup=self.environment.external_lookup,
+                            external_lookup=self.environment.external_lookup if tools is None else None,
                         )
                     result = self._result(output.output, value, 0)
                     if self.turn_state is None or result.exit_code:
@@ -229,6 +253,10 @@ class MontyEnvironment:
     Python state across successful calls in one agent turn, up to
     ``max_snapshot_bytes`` of serialized state, without reserving a worker.
     Turn scope requires AG2 with turn state support (not in AG2 1.4.4).
+
+    ``run_code_with_callbacks`` requires call scope. It reserves ``tools`` for
+    the supplied functions, omits external lookups and modules, and always
+    captures prints in the result. The caller owns the outer timeout.
 
     Pass one ``MontyMount`` or a list of them as ``mount``.
     Each session opens its own directories and closes them on exit.
@@ -332,7 +360,14 @@ class MontyEnvironment:
             return value
         if context is None:
             raise ValueError(f"Monty `{name}` requires a context to resolve its Variable")
-        return resolve_variable(value, context, param_name=name)
+        key = value.name or name
+        if key in context.variables:
+            return context.variables[key]
+        if value.default is not Ellipsis:
+            return value.default
+        if callable(value.default_factory):
+            return value.default_factory()
+        raise KeyError(f"Context variable {key!r} not found and no default provided")
 
     @property
     def interpreter_languages(self) -> tuple[CodeLanguage, ...]:

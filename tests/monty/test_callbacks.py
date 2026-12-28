@@ -1,0 +1,237 @@
+# Copyright (c) 2026, AG2ai, Inc., AG2ai open-source projects maintainers and core contributors
+#
+# SPDX-License-Identifier: Apache-2.0
+
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, call
+
+import pytest
+from ag2 import Context, MemoryStream, Variable
+from ag2.context import ConversationContext
+from ag2.tools.code import CodeRunResult
+from ag2.tools.sandbox import CallbackSandbox
+from ag2.tools.types import FunctionDefinition
+from pydantic import JsonValue
+
+from ag2_extensions.monty import MontyEnvironment
+
+monty = pytest.importorskip("pydantic_monty")
+pytestmark = pytest.mark.asyncio
+
+LOOKUP = (FunctionDefinition("lookup"),)
+
+
+@pytest.mark.parametrize("type_check", [False, True])
+async def test_public_callback_sandbox_passes_json_and_returns_prints_then_zero(type_check: bool) -> None:
+    callback = AsyncMock(side_effect=[{"id": 7}, [{"amount": 0, "paid": True}, None]])
+    context = Context(stream=MemoryStream())
+    async with MontyEnvironment(type_check=type_check) as env, env.open_interpreter(context) as session:
+        assert isinstance(session, CallbackSandbox)
+        result = await session.run_code_with_callbacks(
+            """
+customer = await tools.lookup(email="user@example.org")
+print("found", customer["id"])
+orders = await tools.orders(customer=customer["id"], filters={"paid": [True, None]})
+print(orders[1])
+orders[0]["amount"]
+""",
+            functions=[*LOOKUP, FunctionDefinition("orders")],
+            callback=callback,
+        )
+    assert result == CodeRunResult("found 7\nNone\n0", 0)
+    assert callback.await_args_list == [
+        call("lookup", {"email": "user@example.org"}),
+        call("orders", {"customer": 7, "filters": {"paid": [True, None]}}),
+    ]
+
+
+async def test_print_only_and_callback_errors() -> None:
+    callback = AsyncMock(side_effect=[ValueError("missing"), ValueError("failed")])
+    output = monty.CollectString()
+    async with MontyEnvironment(print_callback=output) as env, env.open_interpreter() as session:
+        result = await session.run_code_with_callbacks(
+            "try:\n    await tools.lookup()\nexcept ValueError as exc:\n    print(exc)",
+            functions=LOOKUP,
+            callback=callback,
+        )
+        assert result == CodeRunResult("missing\n", 0)
+        assert output.output == ""
+        failure = await session.run_code_with_callbacks(
+            "print('start')\nawait tools.lookup()", functions=LOOKUP, callback=callback
+        )
+        assert failure == CodeRunResult("start\nValueError: failed", 1)
+
+
+async def test_only_declared_methods_can_reach_the_host() -> None:
+    other = Mock(return_value=123)
+    module = monty.ExternalModule({"lookup": other, "hidden": other})
+    callback = AsyncMock(return_value=42)
+    async with (
+        MontyEnvironment(
+            external_lookup={"tools": other, "hidden": other},
+            external_modules={"tools": module, "extra": module},
+        ) as env,
+        env.open_interpreter() as session,
+    ):
+        for code, error in [
+            ("await tools.hidden()", "AttributeError"),
+            ("hidden()", "NameError"),
+            ("import extra\nextra.hidden()", "ModuleNotFoundError"),
+            ("await tools.lookup(1)", "TypeError"),
+            ("await tools.lookup(data=b'bytes')", "TypeError"),
+        ]:
+            result = await session.run_code_with_callbacks(code, functions=LOOKUP, callback=callback)
+            assert result.exit_code == 1 and error in result.output
+        callback.assert_not_awaited()
+        result = await session.run_code_with_callbacks("await tools.lookup()", functions=LOOKUP, callback=callback)
+        assert result == CodeRunResult("42", 0)
+        callback.assert_awaited_once_with("lookup", {})
+        other.assert_not_called()
+        assert await session.run_code("import tools\ntools.lookup() + hidden()", "python") == CodeRunResult("246", 0)
+
+
+async def test_reserved_input_is_rejected_only_for_callbacks() -> None:
+    async with (
+        MontyEnvironment(inputs=Variable(default_factory=lambda: {"tools": 42})) as env,
+        env.open_interpreter(Context(stream=MemoryStream())) as session,
+    ):
+        with pytest.raises(ValueError, match="tools"):
+            await session.run_code_with_callbacks("await tools.lookup()", functions=LOOKUP, callback=AsyncMock())
+        assert await session.run_code("tools", "python") == CodeRunResult("42", 0)
+
+
+@pytest.mark.parametrize("name", ["_private", "class", "not.valid", "lookup"])
+async def test_invalid_or_duplicate_methods_fail_before_dispatch(name: str) -> None:
+    callback = AsyncMock()
+    async with MontyEnvironment() as env, env.open_interpreter() as session:
+        with pytest.raises(ValueError, match="tool name"):
+            await session.run_code_with_callbacks(
+                "await tools.lookup()", functions=[*LOOKUP, FunctionDefinition(name)], callback=callback
+            )
+    callback.assert_not_awaited()
+
+
+async def test_callback_programs_never_restore_or_replace_turn_state() -> None:
+    context = Mock(spec=ConversationContext, _turn_state=SimpleNamespace(resources={}))
+    async with MontyEnvironment(scope="turn") as env, env.open_interpreter(context) as session:
+        assert await session.run_code("x = 40", "python") == CodeRunResult("", 0)
+        callback = AsyncMock()
+        with pytest.raises(ValueError, match="scope='turn'"):
+            await session.run_code_with_callbacks("x = await tools.lookup()", functions=LOOKUP, callback=callback)
+        callback.assert_not_awaited()
+        assert await session.run_code("x + 2", "python") == CodeRunResult("42", 0)
+
+
+async def test_one_worker_and_one_open_session_get_fresh_globals_and_bindings() -> None:
+    first = AsyncMock(return_value="first")
+    second = AsyncMock(return_value="second")
+    async with MontyEnvironment(max_processes=1) as env, env.open_interpreter() as session:
+        result = await session.run_code_with_callbacks(
+            "private = await tools.lookup()\nprivate", functions=LOOKUP, callback=first
+        )
+        assert result == CodeRunResult("first", 0)
+        for code, error in [("private", "NameError"), ("await tools.lookup()", "AttributeError")]:
+            result = await session.run_code_with_callbacks(code, functions=[], callback=second)
+            assert result.exit_code == 1 and error in result.output
+        result = await session.run_code_with_callbacks("await tools.lookup()", functions=LOOKUP, callback=second)
+        assert result == CodeRunResult("second", 0)
+        assert "NameError" in (await session.run_code("tools", "python")).output
+    with pytest.raises(RuntimeError, match="not open"):
+        await session.run_code_with_callbacks("await tools.lookup()", functions=LOOKUP, callback=first)
+    first.assert_awaited_once_with("lookup", {})
+    second.assert_awaited_once_with("lookup", {})
+
+
+async def test_concurrent_invocations_complete_in_reverse_order() -> None:
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(name: str, kwargs: dict[str, JsonValue]) -> str:
+        entered.set()
+        await release.wait()
+        return "first"
+
+    async with MontyEnvironment(max_processes=2) as env, env.open_interpreter() as session, asyncio.timeout(5):
+        code = "value = await tools.lookup()\nvalue"
+        async with asyncio.TaskGroup() as group:
+            first = group.create_task(session.run_code_with_callbacks(code, functions=LOOKUP, callback=slow))
+            await entered.wait()
+            second = await session.run_code_with_callbacks(
+                code, functions=LOOKUP, callback=AsyncMock(return_value="second")
+            )
+            assert second == CodeRunResult("second", 0)
+            release.set()
+        assert first.result() == CodeRunResult("first", 0)
+
+
+@pytest.mark.parametrize("ending", ["42", "1 / 0"])
+async def test_program_exit_settles_unawaited_calls(ending: str) -> None:
+    started, settled = asyncio.Event(), asyncio.Event()
+
+    async def callback(name: str, kwargs: dict[str, JsonValue]) -> None:
+        if name == "ready":
+            await started.wait()
+            return
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            settled.set()
+
+    async with MontyEnvironment() as env, env.open_interpreter() as session, asyncio.timeout(5):
+        result = await session.run_code_with_callbacks(
+            f"pending = tools.wait()\nawait tools.ready()\n{ending}",
+            functions=[FunctionDefinition("wait"), FunctionDefinition("ready")],
+            callback=callback,
+        )
+        assert settled.is_set()
+        assert result.exit_code == (0 if ending == "42" else 1)
+
+
+@pytest.mark.parametrize("reason", ["cancel", "timeout", "terminal"])
+async def test_stop_settles_pending_calls_and_releases_capacity(reason: str) -> None:
+    started, settled = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def callback(name: str, kwargs: dict[str, JsonValue]) -> None:
+        calls.append(name)
+        if name == "wait":
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                settled.set()
+        if name == "stop":
+            await started.wait()
+            raise asyncio.CancelledError("final result")
+
+    expression = "await asyncio.gather(tools.wait(), tools.stop())" if reason == "terminal" else "await tools.wait()"
+    code = f"import asyncio\ntry:\n    {expression}\nexcept BaseException:\n    pass\nawait tools.later()"
+    functions = [FunctionDefinition(name) for name in ("wait", "stop", "later")]
+    async with MontyEnvironment(max_processes=1) as env, env.open_interpreter() as session, asyncio.timeout(5):
+
+        async def run() -> CodeRunResult:
+            return await session.run_code_with_callbacks(code, functions=functions, callback=callback)
+
+        if reason == "timeout":
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(None) as deadline:
+                    task = asyncio.create_task(run())
+                    await started.wait()
+                    deadline.reschedule(0)
+                    await task
+        elif reason == "cancel":
+            task = asyncio.create_task(run())
+            await started.wait()
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        else:
+            with pytest.raises(asyncio.CancelledError, match="final result"):
+                await run()
+        assert settled.is_set()
+        assert "later" not in calls
+        result = await session.run_code_with_callbacks(
+            "await tools.lookup()", functions=LOOKUP, callback=AsyncMock(return_value=42)
+        )
+        assert result == CodeRunResult("42", 0)

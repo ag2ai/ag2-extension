@@ -1,0 +1,88 @@
+# Copyright (c) 2026, AG2ai, Inc., AG2ai open-source projects maintainers and core contributors
+#
+# SPDX-License-Identifier: Apache-2.0
+
+"""Bind a Monty module to one execution of the AG2 host callback."""
+
+import asyncio
+from collections.abc import Callable, Coroutine, Sequence
+from keyword import iskeyword
+from typing import Any
+
+from ag2.tools.code import CodeRunResult
+from ag2.tools.sandbox import HostCallback
+from ag2.tools.types import FunctionDefinition
+from pydantic import ConfigDict, JsonValue, TypeAdapter, ValidationError
+from pydantic_monty import ExternalModule
+
+_arguments = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True, allow_inf_nan=False))
+
+
+async def run_with_tools(
+    functions: Sequence[FunctionDefinition],
+    callback: HostCallback,
+    execute: Callable[[ExternalModule], Coroutine[Any, Any, CodeRunResult]],
+) -> CodeRunResult:
+    # Monty runs coroutine exports in separate tasks. They can outlive feed_run,
+    # including when the program starts a call without awaiting its result.
+    pending: set[asyncio.Task[Any]] = set()
+    active: HostCallback | None = callback
+    terminal: BaseException | None = None
+
+    def bind(name: str) -> Callable[..., Coroutine[Any, Any, JsonValue]]:
+        async def invoke(**kwargs: Any) -> JsonValue:
+            nonlocal active, terminal
+            if active is None or program.done() or program.cancelling():
+                raise RuntimeError("Monty callback has expired")
+            try:
+                arguments = _arguments.validate_python(kwargs)
+            except ValidationError:
+                raise TypeError("Tool arguments must be JSON values") from None
+
+            task = asyncio.current_task()
+            assert task is not None
+            pending.add(task)
+            try:
+                return await active(name, arguments)
+            except Exception:
+                # Ordinary host errors are catchable by the program.
+                raise
+            except BaseException as exc:
+                # Monty would also deliver cancellation as a catchable error.
+                # Stop the feed before returning control to the interpreter.
+                if active is not None:
+                    active = None
+                    terminal = exc
+                    program.cancel()
+                    # Keep the response out of the guest until cleanup cancels this task.
+                    await asyncio.Future[None]()
+                raise
+            finally:
+                pending.remove(task)
+
+        return invoke
+
+    exports = {}
+    for function in functions:
+        name = function.name
+        # ExternalModule hides attributes starting with an underscore.
+        if not name.isidentifier() or iskeyword(name) or name.startswith("_") or name in exports:
+            raise ValueError(f"Invalid or duplicate Monty tool name: {name!r}")
+        exports[name] = bind(name)
+
+    stubs = "from typing import Any as _Any\n" + "".join(
+        f"async def {name}(**kwargs: _Any) -> _Any: ...\n" for name in exports
+    )
+    program = asyncio.create_task(execute(ExternalModule(exports, stubs=stubs)))
+    try:
+        return await program
+    except asyncio.CancelledError:
+        if terminal is not None:
+            raise terminal from None
+        raise
+    finally:
+        active = None
+        if pending:
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
