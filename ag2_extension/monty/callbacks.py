@@ -15,23 +15,28 @@ from ag2.tools.sandbox import HostCallback
 from pydantic import ConfigDict, JsonValue, TypeAdapter, ValidationError
 from pydantic_monty import AsyncMontySession, CollectString, ExternalModule, MontyComplete
 
-json_object = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True, allow_inf_nan=False))
+_arguments = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True, allow_inf_nan=False))
 
 
 async def dump_state(session: AsyncMontySession) -> bytes | None:
     # Serialize in Monty before a method can be converted to a display string.
-    # Reject lossy JSON conversions (e.g. integer keys) and never resume host calls.
+    # A shared object can expand into many independent copies. Check that the
+    # restored tree also fits alongside the next round-trip check in this worker.
     step = await session.feed_start(
         """import json as _json
 _encoded = _json.dumps(state, allow_nan=False, ensure_ascii=False, separators=(",", ":"))
-_encoded if _json.loads(_encoded) == state else None""",
+_restored = _json.loads(_encoded)
+_valid = _restored == state
+state = _restored
+_encoded if _valid and _json.loads(_encoded) == state else None""",
         skip_type_check=True,
         print_callback=CollectString(max_bytes=1),
     )
     if not isinstance(step, MontyComplete):
         return None
     encoded = step.output
-    return encoded.encode("utf-8") if isinstance(encoded, str) else None
+    # Only the object form of JSON is a valid state dictionary.
+    return encoded.encode("utf-8") if isinstance(encoded, str) and encoded.startswith("{") else None
 
 
 async def run_with_tools(
@@ -44,15 +49,14 @@ async def run_with_tools(
     pending: set[asyncio.Task[Any]] = set()
     active: HostCallback | None = callback
     terminal: BaseException | None = None
-    cleanup_failed = False
 
     def bind(name: str) -> Callable[..., Coroutine[Any, Any, JsonValue]]:
         async def invoke(**kwargs: Any) -> JsonValue:
-            nonlocal active, terminal, cleanup_failed
+            nonlocal active, terminal
             if active is None or program.done() or program.cancelling():
                 raise RuntimeError("Monty callback has expired")
             try:
-                arguments = json_object.validate_python(kwargs)
+                arguments = _arguments.validate_python(kwargs)
             except ValidationError:
                 raise TypeError("Tool arguments must be JSON values") from None
 
@@ -62,10 +66,7 @@ async def run_with_tools(
             try:
                 return await active(name, arguments)
             except Exception:
-                # Ordinary host errors are catchable by the program. Monty
-                # also consumes exceptions from callbacks cancelled on exit.
-                if task.cancelling():
-                    cleanup_failed = True
+                # Ordinary host errors are catchable by the program.
                 raise
             except BaseException as exc:
                 # Monty would also deliver cancellation as a catchable error.
@@ -76,8 +77,6 @@ async def run_with_tools(
                     program.cancel()
                     # Keep the response out of the guest until cleanup cancels this task.
                     await asyncio.Future[None]()
-                elif not isinstance(exc, asyncio.CancelledError):
-                    cleanup_failed = True
                 raise
             finally:
                 pending.remove(task)
@@ -103,6 +102,11 @@ async def run_with_tools(
     program = asyncio.create_task(execute(ExternalModule(exports, stubs=stubs)))
     try:
         result, snapshot = await program
+        # AG2 can report only cancellation even if a nested tool fails during
+        # cleanup. Never publish an update that requires cancelling a callback.
+        if snapshot is not None and pending:
+            return CodeRunResult("Await all tool calls before saving state. State unchanged.", 1), None
+        return result, snapshot
     except asyncio.CancelledError:
         if terminal is not None:
             raise terminal from None
@@ -115,6 +119,3 @@ async def run_with_tools(
             for task in pending:
                 task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
-    if snapshot is not None and cleanup_failed:
-        return CodeRunResult("Monty callback cleanup failed. State unchanged.", 1), None
-    return result, snapshot

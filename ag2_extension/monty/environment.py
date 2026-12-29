@@ -5,7 +5,9 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import ExitStack, nullcontext
+from contextvars import ContextVar
 from dataclasses import dataclass, field
+from functools import partial
 from os import PathLike, fspath
 from pathlib import Path
 from typing import Any, ClassVar, Literal, Protocol, Self, TypedDict
@@ -15,7 +17,7 @@ from ag2.context import ConversationContext
 from ag2.tools.code import CodeLanguage, CodeRunResult
 from ag2.tools.sandbox import HostCallback
 from ag2.tools.types import FunctionDefinition
-from pydantic import JsonValue, ValidationError
+from pydantic import JsonValue
 from pydantic_monty import (
     AsyncMonty,
     AsyncMontySession,
@@ -30,7 +32,7 @@ from pydantic_monty import (
     TypeCheckFormat,
 )
 
-from .callbacks import dump_state, json_object, run_with_tools
+from .callbacks import dump_state, run_with_tools
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -101,11 +103,15 @@ def _require_active_turn(state: _TurnState | None) -> dict[object, Any]:
     return state.resources
 
 
+# Host callbacks and their child tasks cannot wait for the lock their caller holds.
+_callback_locks: ContextVar[tuple[asyncio.Lock, ...]] = ContextVar("monty_callback_locks", default=())
+
+
 @dataclass(slots=True)
 class _TurnSession:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     snapshot: bytes | None = field(default=None, repr=False)
-    callback_state: dict[str, JsonValue] = field(default_factory=dict, repr=False)
+    callback_state: bytes = field(default=b"{}", repr=False)
 
 
 @dataclass(slots=True, kw_only=True)
@@ -196,9 +202,13 @@ class _MontySandbox:
             raise ValueError("Monty reserves the 'state' input for turn-scoped callbacks")
 
         async def dispatch(name: str, arguments: dict[str, JsonValue]) -> JsonValue:
-            if self.turn_state is not None:
-                _require_active_turn(self.turn_state)
-            return await callback(name, arguments)
+            if self.turn_state is None:
+                return await callback(name, arguments)
+            token = _callback_locks.set((*_callback_locks.get(), self._turn_session().lock))
+            try:
+                return await callback(name, arguments)
+            finally:
+                _callback_locks.reset(token)
 
         return await self._run(code, inputs=inputs, names=tuple(f.name for f in functions), callback=dispatch)
 
@@ -213,13 +223,13 @@ class _MontySandbox:
     ) -> CodeRunResult:
         # Monty caps bytes; the combined result budget counts Unicode characters.
         output = CollectString(max_bytes=4 * self._result_limit)
-
-        async def execute(tools: ExternalModule | None = None) -> tuple[CodeRunResult, bytes | None]:
-            return await self._execute(code, inputs, timeout, output, tools)
+        execute = partial(self._execute, code, inputs, timeout, output)
 
         try:
             # Keep only the lock while queued: the turn can end during either wait.
             lock = self._turn_session().lock if self.turn_state is not None else nullcontext()
+            if lock in _callback_locks.get():
+                raise RuntimeError("A Monty callback cannot re-enter the same environment in this turn")
             async with asyncio.timeout(timeout), lock:
                 if self.turn_state is not None:
                     _require_active_turn(self.turn_state)
@@ -228,16 +238,14 @@ class _MontySandbox:
                 else:
                     result, snapshot = await run_with_tools(names, callback, execute)
                 # Publish only after checkout and pending callback cleanup, with no further await.
-                if snapshot is None:
+                if self.turn_state is None:
                     return result
                 turn = self._turn_session()
-                if callback is None:
-                    turn.snapshot = snapshot
-                else:
-                    try:
-                        turn.callback_state = json_object.validate_json(snapshot)
-                    except ValidationError:
-                        return CodeRunResult("Monty 'state' must be a JSON object. State unchanged.", 1)
+                if snapshot is not None:
+                    if callback is None:
+                        turn.snapshot = snapshot
+                    else:
+                        turn.callback_state = snapshot
                 return result
         except TimeoutError as exc:
             detail = str(exc) or f"execution exceeded {timeout}s"
@@ -251,7 +259,7 @@ class _MontySandbox:
         inputs: dict[str, Any] | None,
         timeout: float | None,
         output: CollectString,
-        tools: ExternalModule | None,
+        tools: ExternalModule | None = None,
     ) -> tuple[CodeRunResult, bytes | None]:
         callback = self.environment.print_callback if tools is None else None
         pool = await self.environment._get_pool()
@@ -270,7 +278,12 @@ class _MontySandbox:
                     prelude = "import tools" if self.turn_state is None else "import tools\nstate: dict"
                     await session.feed_run(prelude, mount=mounts, skip_type_check=self.skip_type_check)
                     if self.turn_state is not None:
-                        inputs = {**(inputs or {}), "state": self._turn_session().callback_state}
+                        await session.feed_run(
+                            "import json as _json\nstate = _json.loads(state)",
+                            inputs={"state": self._turn_session().callback_state},
+                            skip_type_check=True,
+                        )
+                        _require_active_turn(self.turn_state)
                 value = await session.feed_run(
                     code,
                     print_callback=output if callback is None else callback,
@@ -306,7 +319,9 @@ class MontyEnvironment:
     ``tools``, omits external lookups and modules, and captures prints in the
     result. In turn scope only the JSON-compatible ``state`` dictionary carries
     over between callback programs. It starts empty and stays separate from
-    ordinary Python snapshots. The caller owns the outer timeout.
+    ordinary Python snapshots. Await every tool call before returning. A host
+    callback cannot re-enter this environment in the same turn. The caller
+    owns the outer timeout.
 
     Pass one ``MontyMount`` or a list of them as ``mount``.
     Each session opens its own directories and closes them on exit.

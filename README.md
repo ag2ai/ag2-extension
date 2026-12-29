@@ -166,7 +166,9 @@ await tools.read_sources(source_id=state["results"][0]["id"])
 
 Only `state` persists. It starts empty on every ask, including `reply.ask()`. Use JSON values with string keys. Saving a tool, function, pending call or other unsupported value fails the whole update. The name `state` is reserved in `inputs` only for turn-scoped callback programs.
 
-Programs on the same environment run one at a time within a turn. Monty saves `state` after execution and cleanup succeed, up to `max_snapshot_bytes` of UTF-8 JSON (8 MiB by default). Errors, cancellation and timeouts preserve the previous data. Ordinary `run_code` snapshots stay separate. The default `scope="call"` shares nothing between programs.
+Await every tool call. If a program leaves a callback running, Monty cancels it and rejects the update. Programs on the same environment run one at a time within a turn. A host tool that runs nested Python needs a separate environment.
+
+Monty saves `state` after execution and cleanup succeed. The UTF-8 JSON must fit `max_snapshot_bytes` (8 MiB by default) and the decoded data must fit the worker’s memory budget during validation. Errors, cancellation and timeouts preserve the previous data. Ordinary `run_code` snapshots stay separate. The default `scope="call"` shares nothing between programs.
 
 ## Development
 
