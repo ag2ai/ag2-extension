@@ -32,7 +32,7 @@
   <a href="https://discord.gg/pAbnFJrkgZ">Join Discord</a>
 </p>
 
-Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules for tool calls, or investigate why a run failed. All seven extensions ship in one Python package. Install only the dependencies you need.
+Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules for tool calls, or investigate why a run failed. All eight extensions ship in one Python package. Install only the dependencies you need.
 
 ## Extensions
 
@@ -45,6 +45,7 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules
 | [TealTiger](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
 | [Compaction verifier](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/compaction_verifier) | Compare blocked and repeated tool calls with full and compacted conversation histories. | None |
 | [mi4afa](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/mi4afa) | Use model activations to identify which agent and turn likely caused a failure. | `mi4afa` |
+| [Webzio](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/webzio) | Search contextual news via the hosted Webz.io News Search MCP server. | `webzio` |
 
 ## Getting started
 
