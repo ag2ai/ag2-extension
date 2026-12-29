@@ -149,7 +149,24 @@ asyncio.run(main())
 
 Monty starts a fresh Python session for each call. To share state across successful calls in the same agent turn, use `MontyEnvironment(scope="turn")`. This requires [AG2 turn state support](https://github.com/ag2ai/ag2/pull/3884), which AG2 1.4.4 does not provide.
 
-If your AG2 version includes [`CodeModeTool`](https://github.com/ag2ai/ag2/blob/6346fada8fead39e76f310752ae200e0415337e6/website/docs/user-guide/tools/code_execution.mdx#call-host-functions-from-python), Monty programs can call the host functions you select. Use the default `scope="call"` for Code Mode.
+### Reuse search results in Code Mode
+
+With an AG2 version that includes [`CodeModeTool`](https://github.com/ag2ai/ag2/pull/3973) and turn state, pass `MontyEnvironment(scope="turn")` to `CodeModeTool(env, tools=[search_memory, read_sources])`. Two successive programs in one `agent.ask()` can share a result without searching twice.
+
+```python
+# First program
+results = await tools.search_memory(query="example")
+len(results)
+```
+
+```python
+# Next program
+await tools.read_sources(source_id=results[0]["id"])
+```
+
+Each program starts with fresh tools and a fresh interpreter. Monty carries over public variables that round-trip through JSON, including lists and dictionaries with string keys. Names starting with `_`, configured inputs, imports, functions, pending calls and containers holding them are excluded. Ordinary `run_code` snapshots stay separate.
+
+Programs on the same environment run one at a time within a turn. Monty saves data only after execution and cleanup succeed, up to `max_snapshot_bytes` of UTF-8 JSON (8 MiB by default). Errors, cancellation and timeouts preserve the previous data. A new ask, including `reply.ask()`, starts empty. The default `scope="call"` shares nothing between programs.
 
 ## Development
 

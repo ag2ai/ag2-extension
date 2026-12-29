@@ -152,15 +152,172 @@ async def test_invalid_or_duplicate_methods_fail_before_dispatch(name: str) -> N
     callback.assert_not_awaited()
 
 
-async def test_callback_programs_never_restore_or_replace_turn_state() -> None:
-    context = Mock(spec=ConversationContext, _turn_state=SimpleNamespace(resources={}))
-    async with MontyEnvironment(scope="turn") as env, env.open_interpreter(context) as session:
-        assert await session.run_code("x = 40", "python") == CodeRunResult("", 0)
-        callback = AsyncMock()
-        with pytest.raises(ValueError, match="scope='turn'"):
-            await session.run_code_with_callbacks("x = await tools.lookup()", functions=LOOKUP, callback=callback)
-        callback.assert_not_awaited()
-        assert await session.run_code("x + 2", "python") == CodeRunResult("42", 0)
+def _turn() -> ConversationContext:
+    # AG2 1.4.4 has the callback protocol but cannot create a turn.
+    return Mock(spec=ConversationContext, _turn_state=SimpleNamespace(resources={}))
+
+
+@pytest.mark.parametrize("type_check", [False, True])
+async def test_callback_data_is_separate_from_python_snapshots_and_other_turns(type_check: bool) -> None:
+    first, second = _turn(), _turn()
+    rows = [{"id": 7, "tags": [None, False, "猫"]}]
+    search = AsyncMock(return_value=rows)
+    read = AsyncMock(return_value=42)
+    async with MontyEnvironment(scope="turn", max_processes=1, type_check=type_check) as env:
+        async with env.open_interpreter(first) as session:
+            assert await session.run_code("results = 40", "python") == CodeRunResult("", 0)
+            run = session.run_code_with_callbacks
+            assert (await run("results", functions=[], callback=search)).exit_code == 1
+            assert await run("results = await tools.lookup()", functions=LOOKUP, callback=search) == CodeRunResult(
+                "", 0
+            )
+            assert await session.run_code("results + 2", "python") == CodeRunResult("42", 0)
+        async with env.open_interpreter(second) as session:
+            result = await session.run_code_with_callbacks("results", functions=[], callback=read)
+            assert result.exit_code == 1
+        async with env.open_interpreter(first) as session:
+            result = await session.run_code_with_callbacks(
+                "await tools.read_sources(rows=results)", functions=[FunctionDefinition("read_sources")], callback=read
+            )
+            assert result == CodeRunResult("42", 0)
+    search.assert_awaited_once_with("lookup", {})
+    read.assert_awaited_once_with("read_sources", {"rows": rows})
+
+
+@pytest.mark.parametrize("replaced", [True, False], ids=["replaced", "revoked"])
+async def test_callback_aliases_cannot_reach_a_later_catalog(replaced: bool) -> None:
+    previous = AsyncMock(return_value=41)
+    current = AsyncMock(return_value=42)
+    async with MontyEnvironment(scope="turn", max_processes=1) as env, env.open_interpreter(_turn()) as session:
+        run = session.run_code_with_callbacks
+        setup = """
+value = await tools.lookup()
+method = tools.lookup
+module = tools
+nested = [{"item": [tools.lookup]}]
+def capture(fn):
+    return lambda: fn()
+closure = capture(tools.lookup)
+tools = "shadowed"
+"""
+        assert await run(setup, functions=LOOKUP, callback=previous) == CodeRunResult("", 0)
+        catalog = LOOKUP if replaced else ()
+        for expr in ("method()", "module.lookup()", "nested[0]['item'][0]()", "closure()"):
+            result = await run(f"await {expr}", functions=catalog, callback=current)
+            assert result.exit_code == 1 and "NameError" in result.output
+        assert await run("value", functions=catalog, callback=current) == CodeRunResult("41", 0)
+        previous.assert_awaited_once_with("lookup", {})
+        current.assert_not_awaited()
+        result = await run("await tools.lookup()", functions=catalog, callback=current)
+        if replaced:
+            assert result == CodeRunResult("42", 0)
+            current.assert_awaited_once_with("lookup", {})
+        else:
+            assert result.exit_code == 1 and "AttributeError" in result.output
+            current.assert_not_awaited()
+
+
+async def test_failed_programs_leave_detached_data_unchanged() -> None:
+    callback = AsyncMock(side_effect=ValueError("failed"))
+    async with (
+        MontyEnvironment(scope="turn", max_snapshot_bytes=32, max_processes=1) as env,
+        env.open_interpreter(_turn()) as session,
+    ):
+        run = session.run_code_with_callbacks
+        assert await run("data = [42]", functions=[], callback=callback) == CodeRunResult("", 0)
+        for code, error in [
+            ("1 / 0", "ZeroDivisionError"),
+            ("await tools.lookup()", "failed"),
+            ("'x' * 100001", "result is too large"),
+            ("big = '猫' * 10", "snapshot too large"),
+            ("locals = tools.lookup", "export"),
+        ]:
+            result = await run(f"data.append(0)\n{code}", functions=LOOKUP, callback=callback)
+            assert result.exit_code == 1 and error in result.output
+        callback.assert_awaited_once_with("lookup", {})
+        assert await run("data", functions=[], callback=callback) == CodeRunResult("[42]", 0)
+
+
+async def test_only_public_json_data_survives_and_inputs_are_reapplied() -> None:
+    inputs = {"base": 40}
+    async with MontyEnvironment(scope="turn", inputs=inputs) as env, env.open_interpreter(_turn()) as session:
+        run = session.run_code_with_callbacks
+        setup = """
+x = base
+base = 0
+_private = 1
+cycle = []
+cycle.append(cycle)
+invalid = [float("inf")]
+mixed = {1: "not a string key"}
+"""
+        assert await run(setup, functions=[], callback=AsyncMock()) == CodeRunResult("", 0)
+        inputs["base"] = 2
+        code = "assert sorted(locals()) == ['base', 'tools', 'x']\nx + base"
+        assert await run(code, functions=[], callback=AsyncMock()) == CodeRunResult("42", 0)
+        inputs.clear()
+        assert "NameError" in (await run("base", functions=[], callback=AsyncMock())).output
+
+
+@pytest.mark.parametrize("reason", ["success", "failure", "expired", "cancelled"])
+async def test_updates_serialize_through_pending_callback_cleanup(reason: str) -> None:
+    started, cleaning, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    state = SimpleNamespace(resources={})
+    context = Mock(spec=ConversationContext, _turn_state=state)
+
+    async def callback(name: str, kwargs: dict[str, JsonValue]) -> None:
+        if name == "ready":
+            await started.wait()
+            return
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cleaning.set()
+            await release.wait()
+            if reason == "failure":
+                raise ValueError("cleanup failed")
+
+    async with (
+        asyncio.timeout(5),
+        MontyEnvironment(scope="turn", max_processes=2) as env,
+        env.open_interpreter(context) as session,
+    ):
+        run = session.run_code_with_callbacks
+        assert await run("x = 42", functions=[], callback=callback) == CodeRunResult("", 0)
+        task = asyncio.create_task(
+            run(
+                "x = 0\npending = tools.wait()\nawait tools.ready()",
+                functions=[FunctionDefinition("wait"), FunctionDefinition("ready")],
+                callback=callback,
+            )
+        )
+        await cleaning.wait()
+        if reason == "success":
+            async with asyncio.TaskGroup() as group:
+                second = group.create_task(run("x += 1\nx", functions=[], callback=callback))
+                third = group.create_task(run("x += 1\nx", functions=[], callback=callback))
+                await asyncio.sleep(0)
+                assert not second.done()
+                release.set()
+            assert await task == CodeRunResult("", 0)
+            assert sorted([second.result().output, third.result().output]) == ["1", "2"]
+            assert "NameError" in (await run("pending", functions=[], callback=callback)).output
+            return
+        if reason == "expired":
+            resources, state.resources = state.resources, None
+            release.set()
+            with pytest.raises(ValueError, match="active agent turn"):
+                await task
+            state.resources = resources  # Inspect the retained state of the ended turn.
+        elif reason == "cancelled":
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        else:
+            release.set()
+            assert (await task).exit_code == 1
+        assert await run("x", functions=[], callback=callback) == CodeRunResult("42", 0)
 
 
 async def test_one_worker_and_one_open_session_get_fresh_globals_and_bindings() -> None:
@@ -261,8 +418,9 @@ async def test_terminal_traceback_does_not_retain_host_callback() -> None:
         assert reference() is None
 
 
+@pytest.mark.parametrize("turn", [False, True])
 @pytest.mark.parametrize("reason", ["cancel", "timeout", "terminal"])
-async def test_stop_settles_pending_calls_and_releases_capacity(reason: str) -> None:
+async def test_stop_settles_pending_calls_and_releases_capacity(reason: str, turn: bool) -> None:
     started, settled = asyncio.Event(), asyncio.Event()
     calls = []
 
@@ -281,7 +439,14 @@ async def test_stop_settles_pending_calls_and_releases_capacity(reason: str) -> 
     expression = "await asyncio.gather(tools.wait(), tools.stop())" if reason == "terminal" else "await tools.wait()"
     code = f"import asyncio\ntry:\n    {expression}\nexcept BaseException:\n    pass\nawait tools.later()"
     functions = [FunctionDefinition(name) for name in ("wait", "stop", "later")]
-    async with MontyEnvironment(max_processes=1) as env, env.open_interpreter() as session, asyncio.timeout(5):
+    async with (
+        MontyEnvironment(scope="turn" if turn else "call", max_processes=1) as env,
+        env.open_interpreter(_turn()) as session,
+        asyncio.timeout(5),
+    ):
+        if turn:
+            await session.run_code_with_callbacks("data = [42]", functions=[], callback=callback)
+            code = "data.append(0)\n" + code
 
         async def run() -> CodeRunResult:
             return await session.run_code_with_callbacks(code, functions=functions, callback=callback)
@@ -304,6 +469,10 @@ async def test_stop_settles_pending_calls_and_releases_capacity(reason: str) -> 
                 await run()
         assert settled.is_set()
         assert "later" not in calls
+        if turn:
+            assert await session.run_code_with_callbacks("data", functions=[], callback=callback) == CodeRunResult(
+                "[42]", 0
+            )
         result = await session.run_code_with_callbacks(
             "await tools.lookup()", functions=LOOKUP, callback=AsyncMock(return_value=42)
         )
