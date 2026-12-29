@@ -521,42 +521,41 @@ class TestRateLimitRespectsMode:
         ]
         assert len(ran) == 2
 
-    async def test_monitor_counts_the_call_it_did_not_block(self):
-        """A MONITOR call that was over the limit still ran, so the window counts it.
-
-        The timings isolate that: with a 0.3s window and a 0.2s tool, by the third
-        call the first has aged out but the second has not. The third is therefore
-        denied only if the second — denied yet executed — was counted.
-        """
-
-        async def slow(query: str = "") -> str:
-            await asyncio.sleep(0.2)
+    async def test_monitor_counts_a_would_be_denial_towards_the_global_limit(self) -> None:
+        async def search() -> str:
             return "results"
 
+        async def read_file() -> str:
+            return "contents"
+
+        # The second search exceeds its scope but still executes. Only if it counts
+        # towards the global limit will the otherwise unrestricted read trip it.
         governance = TealTigerMiddleware(
-            policies=[GovernancePolicy.rate_limit(1, window_seconds=0.3)],
+            policies=[GovernancePolicy.rate_limit(1, 60, tool="search"), GovernancePolicy.rate_limit(2, 60)],
             mode=GovernanceMode.MONITOR,
         )
         agent = Agent(
             "assistant",
             config=TestConfig(
-                ToolCallEvent(name="slow", arguments="{}"),
-                ToolCallEvent(name="slow", arguments="{}"),
-                ToolCallEvent(name="slow", arguments="{}"),
+                ToolCallEvent("search"),
+                ToolCallEvent("search"),
+                ToolCallEvent("read_file"),
                 "Done.",
                 raise_tool_errors=False,
             ),
-            tools=[slow],
+            tools=[search, read_file],
             middleware=[governance],
         )
 
-        await agent.ask("call slowly three times")
+        reply = await agent.ask("Search twice, then read the file")
 
+        assert reply.body == "Done."
         assert governance.decisions == [
-            IsPartialDataclass(action="ALLOW"),
-            IsPartialDataclass(action="DENY"),
-            IsPartialDataclass(action="DENY"),
+            IsPartialDataclass(tool_name="search", action="ALLOW"),
+            IsPartialDataclass(tool_name="search", action="DENY", reason_codes=["RATE_LIMIT_EXCEEDED"]),
+            IsPartialDataclass(tool_name="read_file", action="DENY", reason_codes=["RATE_LIMIT_EXCEEDED"]),
         ]
+        assert [receipt.execution_outcome for receipt in governance.receipts] == ["executed"] * 3
 
 
 @pytest.mark.asyncio
