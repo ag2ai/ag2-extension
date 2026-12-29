@@ -18,8 +18,8 @@ from ag2.testing import TestConfig
 from ag2.tools import ToolResult
 from respx import MockRouter, Route
 
-from ag2_extensions.tools.search import KeenableSearchToolkit
-from ag2_extensions.tools.search.keenable import KeenableFetchResult, KeenableSearchResponse, KeenableSearchResult
+from ag2_extension.tools.search import KeenableSearchToolkit
+from ag2_extension.tools.search.keenable import KeenableFetchResult, KeenableSearchResponse, KeenableSearchResult
 from tests._helpers import run_module
 
 from ._helpers import functions, invoke

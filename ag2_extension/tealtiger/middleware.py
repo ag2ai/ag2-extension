@@ -204,7 +204,7 @@ class TealTigerMiddleware:
         on_receipt: Optional callback invoked with each TEECReceipt.
 
     Example:
-        from ag2_extensions.tealtiger import TealTigerMiddleware, GovernancePolicy
+        from ag2_extension.tealtiger import TealTigerMiddleware, GovernancePolicy
 
         governance = TealTigerMiddleware(
             policies=[

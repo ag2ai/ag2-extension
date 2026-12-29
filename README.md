@@ -7,16 +7,16 @@
   </a>
 </p>
 
-<h1 align="center">AG2 Extensions</h1>
+<h1 align="center">AG2 Extension</h1>
 
 <p align="center">
-  <a href="https://github.com/ag2ai/ag2-extensions/actions/workflows/checks.yml">
-    <img src="https://github.com/ag2ai/ag2-extensions/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks">
+  <a href="https://github.com/ag2ai/ag2-extension/actions/workflows/checks.yml">
+    <img src="https://github.com/ag2ai/ag2-extension/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks">
   </a>
-  <a href="https://github.com/ag2ai/ag2-extensions/blob/main/pyproject.toml">
+  <a href="https://github.com/ag2ai/ag2-extension/blob/main/pyproject.toml">
     <img src="https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white" alt="Python 3.11+">
   </a>
-  <a href="https://github.com/ag2ai/ag2-extensions/blob/main/LICENSE">
+  <a href="https://github.com/ag2ai/ag2-extension/blob/main/LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="Apache 2.0 license">
   </a>
   <a href="https://discord.gg/pAbnFJrkgZ">
@@ -38,20 +38,20 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, search th
 
 | Extension | What you can do | Extra |
 | --- | --- | --- |
-| [Monty](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/monty) | Run Python locally in a sandbox without a cloud account. | `monty` |
-| [boxd](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/boxd) | Run commands on a reusable machine and keep files between tool calls. | `boxd` |
-| [Daytona](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/daytona) | Run code and commands in a cloud sandbox created from an image or snapshot. | `daytona` |
-| [Docker](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/docker) | Run code and commands in a reusable container on a running Docker engine. | `docker` |
-| [E2B](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/e2b) | Run code and shell commands in a cloud sandbox built from an E2B template. | `e2b` |
-| [Tenki](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tenki) | Run commands in a cloud sandbox with configurable CPU, memory, and disk limits. | `tenki` |
-| [NLIP](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/nlip) | Serve an agent over NLIP or use a remote NLIP agent as a model provider. | `nlip` |
-| [TealTiger](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
-| [Compaction verifier](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/compaction_verifier) | Compare blocked and repeated tool calls with full and compacted conversation histories. | None |
-| [mi4afa](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/mi4afa) | Use model activations to identify which agent and turn likely caused a failure. | `mi4afa` |
+| [Monty](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/monty) | Run Python locally in a sandbox without a cloud account. | `monty` |
+| [boxd](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/boxd) | Run commands on a reusable machine and keep files between tool calls. | `boxd` |
+| [Daytona](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/daytona) | Run code and commands in a cloud sandbox created from an image or snapshot. | `daytona` |
+| [Docker](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/docker) | Run code and commands in a reusable container on a running Docker engine. | `docker` |
+| [E2B](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/e2b) | Run code and shell commands in a cloud sandbox built from an E2B template. | `e2b` |
+| [Tenki](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tenki) | Run commands in a cloud sandbox with configurable CPU, memory, and disk limits. | `tenki` |
+| [NLIP](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/nlip) | Serve an agent over NLIP or use a remote NLIP agent as a model provider. | `nlip` |
+| [TealTiger](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
+| [Compaction verifier](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/compaction_verifier) | Compare blocked and repeated tool calls with full and compacted conversation histories. | None |
+| [mi4afa](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/mi4afa) | Use model activations to identify which agent and turn likely caused a failure. | `mi4afa` |
 
 ### Search toolkits
 
-Import these tools from [`ag2_extensions.tools.search`](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tools/search). An extra installs a provider's SDK, not its API key.
+Import these tools from [`ag2_extension.tools.search`](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tools/search). An extra installs a provider's SDK, not its API key.
 
 | Toolkit | What you can do | Extra |
 | --- | --- | --- |
@@ -67,28 +67,28 @@ Import these tools from [`ag2_extensions.tools.search`](https://github.com/ag2ai
 
 ### Installation
 
-Use **Python 3.11+**. Install AG2 Extensions with the Monty extra and a compatible version of AG2 (`>=1.4.4,<2`):
+Use **Python 3.11+**. Install [`ag2-extension`](https://pypi.org/project/ag2-extension/) with the Monty extra and a compatible version of AG2 (`>=1.4.4,<2`):
 
 ```sh
-python -m pip install "ag2-extensions[monty]"
+python -m pip install "ag2-extension[monty]"
 ```
 
-Replace `[monty]` with another extra or combine extras like `[docker,exa,nlip]`. For entries marked **None**, install `ag2-extensions` without extras.
+Replace `[monty]` with another extra or combine extras like `[docker,exa,nlip]`. For entries marked **None**, install `ag2-extension` without extras.
 
 From a local checkout, use `python -m pip install .` for the base package or `python -m pip install ".[monty]"` for the examples below.
 
 ### Migrate existing imports
 
-Replace `ag2.extensions` with `ag2_extensions`. Keep the rest of the module path and the class names unchanged. Core tools still come from `ag2.tools`.
+Replace `ag2.extensions` with `ag2_extension`. Keep the rest of the module path and the class names unchanged. Core tools still come from `ag2.tools`.
 
 ```diff
  from ag2.tools import SandboxShellTool
 -from ag2.extensions.docker import DockerEnvironment
 -from ag2.extensions.nlip import NlipConfig, NlipServer
 -from ag2.extensions.tools.search import ExaToolkit
-+from ag2_extensions.docker import DockerEnvironment
-+from ag2_extensions.nlip import NlipConfig, NlipServer
-+from ag2_extensions.tools.search import ExaToolkit
++from ag2_extension.docker import DockerEnvironment
++from ag2_extension.nlip import NlipConfig, NlipServer
++from ag2_extension.tools.search import ExaToolkit
 ```
 
 ### Run Python locally
@@ -98,7 +98,7 @@ Try the sandbox before connecting a model. This script prints `385`, the sum of 
 ```python
 import asyncio
 
-from ag2_extensions.monty import MontyEnvironment
+from ag2_extension.monty import MontyEnvironment
 
 
 async def main() -> None:
@@ -127,8 +127,8 @@ from ag2 import Agent
 from ag2.config import OpenAICompletionsConfig
 from ag2.tools import SandboxCodeTool
 
-from ag2_extensions.monty import MontyEnvironment
-from ag2_extensions.tealtiger import GovernancePolicy, TealTigerMiddleware
+from ag2_extension.monty import MontyEnvironment
+from ag2_extension.tealtiger import GovernancePolicy, TealTigerMiddleware
 
 
 async def main() -> None:
@@ -174,4 +174,4 @@ uv run --locked --no-default-groups --group test --extra monty pytest tests/mont
 
 ## License
 
-AG2 Extensions is licensed under the [Apache License 2.0](https://github.com/ag2ai/ag2-extensions/blob/main/LICENSE).
+AG2 Extension is licensed under the [Apache License 2.0](https://github.com/ag2ai/ag2-extension/blob/main/LICENSE).

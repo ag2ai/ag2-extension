@@ -17,7 +17,7 @@ from ag2.tools import ToolResult
 from ag2.tools.final import FunctionTool
 from respx import MockRouter, Route
 
-from ag2_extensions.tools.search import GlasserResult, GlasserToolkit
+from ag2_extension.tools.search import GlasserResult, GlasserToolkit
 
 from ._helpers import functions, invoke
 

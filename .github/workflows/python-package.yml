@@ -33,7 +33,7 @@ jobs:
             echo "Expected tag v$version, got $GITHUB_REF_NAME" >&2
             exit 1
           fi
-      - name: Build and check ag2-extensions
+      - name: Build and check ag2-extension
         run: |
           uv build
           uvx twine@7.0.0 check --strict dist/*
@@ -60,5 +60,5 @@ jobs:
         with:
           python-version: "3.11"
           enable-cache: false
-      - name: Publish ag2-extensions to PyPI with Trusted Publishing
+      - name: Publish ag2-extension to PyPI with Trusted Publishing
         run: uvx twine@7.0.0 upload --non-interactive dist/*

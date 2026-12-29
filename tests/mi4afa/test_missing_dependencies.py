@@ -7,16 +7,16 @@ import sys
 
 import pytest
 
-import ag2_extensions
+import ag2_extension
 
 
 def test_torch_free_api_imports_and_probing_api_hints_install(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in [name for name in sys.modules if name.startswith("ag2_extensions.mi4afa")]:
+    for name in [name for name in sys.modules if name.startswith("ag2_extension.mi4afa")]:
         monkeypatch.delitem(sys.modules, name)
     monkeypatch.setitem(sys.modules, "torch", None)
-    monkeypatch.setattr(ag2_extensions, "mi4afa", None, raising=False)
+    monkeypatch.setattr(ag2_extension, "mi4afa", None, raising=False)
 
-    module = importlib.import_module("ag2_extensions.mi4afa")
+    module = importlib.import_module("ag2_extension.mi4afa")
 
     conversation = module.Conversation(question="q", ground_truth="a", history=(module.Turn("A", "x"),))
     assert module.PromptTemplate().chunks(conversation)[1] == "0 - A: x"

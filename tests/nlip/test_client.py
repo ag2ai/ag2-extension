@@ -16,9 +16,9 @@ from ag2.middleware.builtin.tools.approval import BYPASS_KEY
 from nlip_sdk.nlip import NLIP_Factory
 from pydantic import ValidationError
 
-from ag2_extensions.nlip import NlipConfig
-from ag2_extensions.nlip.errors import NlipConnectionError, NlipInputRequiredError, NlipServerError, NlipTimeoutError
-from ag2_extensions.nlip.mappers import build_response_message
+from ag2_extension.nlip import NlipConfig
+from ag2_extension.nlip.errors import NlipConnectionError, NlipInputRequiredError, NlipServerError, NlipTimeoutError
+from ag2_extension.nlip.mappers import build_response_message
 
 
 @pytest.mark.asyncio

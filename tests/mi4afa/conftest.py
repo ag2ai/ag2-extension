@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from ag2_extensions.mi4afa import Conversation, Turn
+from ag2_extension.mi4afa import Conversation, Turn
 
 with suppress(ImportError):
     import tokenizers

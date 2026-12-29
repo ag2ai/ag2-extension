@@ -7,7 +7,7 @@ from fractions import Fraction
 
 import pytest
 
-from ag2_extensions.compaction_verifier import (
+from ag2_extension.compaction_verifier import (
     Action,
     BoundaryResult,
     ContextSize,

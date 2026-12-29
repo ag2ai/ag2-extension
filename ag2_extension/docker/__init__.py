@@ -7,6 +7,6 @@ from ag2.exceptions import missing_additional_dependency
 try:
     from .environment import DockerEnvironment
 except ImportError as e:
-    DockerEnvironment = missing_additional_dependency("DockerEnvironment", "ag2-extensions[docker]", e)  # type: ignore[misc]
+    DockerEnvironment = missing_additional_dependency("DockerEnvironment", "ag2-extension[docker]", e)  # type: ignore[misc]
 
 __all__ = ("DockerEnvironment",)

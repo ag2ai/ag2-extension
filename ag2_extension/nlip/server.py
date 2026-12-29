@@ -45,7 +45,7 @@ class NlipServer:
 
         import uvicorn
         from ag2 import Agent
-        from ag2_extensions.nlip import NlipServer
+        from ag2_extension.nlip import NlipServer
 
         agent = Agent("assistant", config=...)
         server = NlipServer(agent)

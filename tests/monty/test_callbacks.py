@@ -17,7 +17,7 @@ from ag2.tools.sandbox import CallbackSandbox
 from ag2.tools.types import FunctionDefinition
 from pydantic import JsonValue
 
-from ag2_extensions.monty import MontyEnvironment, MontyMount
+from ag2_extension.monty import MontyEnvironment, MontyMount
 
 monty = pytest.importorskip("pydantic_monty")
 pytestmark = pytest.mark.asyncio

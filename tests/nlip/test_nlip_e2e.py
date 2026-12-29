@@ -25,10 +25,10 @@ from ag2.events import (
 from ag2.testing import TestClient, TestConfig, TrackingConfig
 from nlip_sdk.nlip import NLIP_Factory, NLIP_Message
 
-from ag2_extensions.nlip import NlipConfig, NlipServer
-from ag2_extensions.nlip.errors import NlipServerError, RehydratedNlipToolError
-from ag2_extensions.nlip.mappers import ParsedNlipRequest, build_request_message, parse_request_message
-from ag2_extensions.nlip.testing import make_test_client_factory
+from ag2_extension.nlip import NlipConfig, NlipServer
+from ag2_extension.nlip.errors import NlipServerError, RehydratedNlipToolError
+from ag2_extension.nlip.mappers import ParsedNlipRequest, build_request_message, parse_request_message
+from ag2_extension.nlip.testing import make_test_client_factory
 from tests._gate import Gate
 
 

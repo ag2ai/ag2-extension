@@ -12,8 +12,8 @@ pytest.importorskip("torch")
 pytest.importorskip("transformers")
 import torch
 
-from ag2_extensions.mi4afa import ActivationExtractor, ActivationSite, PromptEncoding
-from ag2_extensions.mi4afa.activations import _context_length
+from ag2_extension.mi4afa import ActivationExtractor, ActivationSite, PromptEncoding
+from ag2_extension.mi4afa.activations import _context_length
 
 from .conftest import build_model, make_conversation
 

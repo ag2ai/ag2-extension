@@ -15,8 +15,8 @@ from ag2.events import (
 )
 from nlip_sdk.nlip import NLIP_Factory, NLIP_Message
 
-from ag2_extensions.nlip.errors import RehydratedNlipToolError
-from ag2_extensions.nlip.mappers import ParsedNlipRequest, build_request_message, parse_request_message
+from ag2_extension.nlip.errors import RehydratedNlipToolError
+from ag2_extension.nlip.mappers import ParsedNlipRequest, build_request_message, parse_request_message
 
 
 class TestNlipHistory:
