@@ -295,3 +295,26 @@ class TestDeepcopy:
     def test_tool_backed_by_environment_is_deepcopyable(self) -> None:
         tool = SandboxShellTool(E2BEnvironment())
         assert isinstance(deepcopy(tool), SandboxShellTool)
+
+
+class TestBackendIdentity:
+    def test_distinct_configs_produce_distinct_identities(self) -> None:
+        identities = {
+            "default": E2BEnvironment().backend_identity(),
+            "api_key": E2BEnvironment(api_key="secret-key").backend_identity(),
+            "template": E2BEnvironment(template="custom-tpl").backend_identity(),
+            "env_vars": E2BEnvironment(env_vars={"MODE": "unsafe"}).backend_identity(),
+            "create_options": E2BEnvironment(create_options={"allow_internet_access": False}).backend_identity(),
+            "workdir": E2BEnvironment(workdir="/app").backend_identity(),
+            "variable_template": E2BEnvironment(template=Variable("e2b_template")).backend_identity(),
+        }
+        assert len(set(identities.values())) == len(identities)
+        assert "secret-key" not in identities["api_key"]
+        assert "unsafe" not in identities["env_vars"]
+
+    def test_equivalent_configs_produce_same_identity(self) -> None:
+        assert E2BEnvironment(env_vars=None).backend_identity() == E2BEnvironment(env_vars={}).backend_identity()
+        assert (
+            E2BEnvironment(env_vars={"A": "1", "B": "2"}).backend_identity()
+            == E2BEnvironment(env_vars={"B": "2", "A": "1"}).backend_identity()
+        )
