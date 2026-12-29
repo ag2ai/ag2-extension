@@ -26,7 +26,7 @@ from ag2.testing import TestConfig
 from ag2.tools.final import Toolkit
 from ag2.tools.subagents import background_agent_tool, subagent_tool
 
-from ag2_extensions.mi4afa import TraceConversation, Turn, conversation_from_trace, subagent_names
+from ag2_extension.mi4afa import TraceConversation, Turn, conversation_from_trace, subagent_names
 
 
 def _trace(events: list) -> Trace:

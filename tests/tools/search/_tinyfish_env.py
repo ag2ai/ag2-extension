@@ -16,8 +16,8 @@ pytest.importorskip("respx")
 import respx
 from ag2.tools import ToolResult
 
-from ag2_extensions.tools.search import TinyFishSearchToolkit
-from ag2_extensions.tools.search.tinyfish import TinyFishFetchResponse
+from ag2_extension.tools.search import TinyFishSearchToolkit
+from ag2_extension.tools.search.tinyfish import TinyFishFetchResponse
 
 from ._helpers import invoke
 

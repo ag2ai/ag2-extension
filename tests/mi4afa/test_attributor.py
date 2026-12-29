@@ -15,13 +15,13 @@ pytest.importorskip("torch")
 pytest.importorskip("transformers")
 import torch
 
-from ag2_extensions.mi4afa import (
+from ag2_extension.mi4afa import (
     ActivationExtractor,
     ActivationSite,
     ConversationActivations,
     ProbeAttributor,
 )
-from ag2_extensions.mi4afa.attributor import _same_agent, _split
+from ag2_extension.mi4afa.attributor import _same_agent, _split
 
 from .conftest import build_model, make_conversation
 

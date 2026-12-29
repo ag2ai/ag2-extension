@@ -9,8 +9,8 @@ import pytest
 from ag2.tools import SandboxShellTool
 from ag2.tools.sandbox import SandboxFactory
 
-from ag2_extensions.docker import DockerEnvironment
-from ag2_extensions.docker.sandbox import DockerSandbox
+from ag2_extension.docker import DockerEnvironment
+from ag2_extension.docker.sandbox import DockerSandbox
 from tests._helpers import run_sdk_cases
 
 

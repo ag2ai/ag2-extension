@@ -8,7 +8,7 @@ from ag2.compact import TailWindowCompact
 from ag2.events import BaseEvent, ToolResultsEvent, Usage, UsageEvent
 from ag2.knowledge import KnowledgeStore
 
-from ag2_extensions.compaction_verifier import (
+from ag2_extension.compaction_verifier import (
     IdentityCompact,
     compact_context,
     make_boundary,

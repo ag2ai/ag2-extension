@@ -4,7 +4,7 @@
 
 import pytest
 
-from ag2_extensions.compaction_verifier import (
+from ag2_extension.compaction_verifier import (
     Action,
     arm_burden,
     burden,

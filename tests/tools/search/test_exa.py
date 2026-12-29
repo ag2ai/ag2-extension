@@ -15,8 +15,8 @@ from ag2 import Context, Variable
 from ag2.tools import ToolResult, Toolkit
 from respx import MockRouter
 
-from ag2_extensions.tools.search import ExaToolkit
-from ag2_extensions.tools.search.exa import (
+from ag2_extension.tools.search import ExaToolkit
+from ag2_extension.tools.search.exa import (
     ExaAnswerCitation,
     ExaAnswerResult,
     ExaContentResult,

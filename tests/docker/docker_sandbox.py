@@ -13,7 +13,7 @@ from ag2.tools.sandbox import ExecResult
 from dirty_equals import IsPartialDict
 from docker.errors import APIError
 
-from ag2_extensions.docker.sandbox import DockerSandbox
+from ag2_extension.docker.sandbox import DockerSandbox
 from tests._gate import Gate
 from tests.docker._engine import Engine
 

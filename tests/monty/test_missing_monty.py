@@ -18,8 +18,8 @@ import sys
 sys.modules["pydantic_monty"] = None
 
 from ag2.tools import LocalEnvironment, SandboxCodeTool
-assert "ag2_extensions.monty" not in sys.modules
-from ag2_extensions.monty import MontyEnvironment, MontyMount
+assert "ag2_extension.monty" not in sys.modules
+from ag2_extension.monty import MontyEnvironment, MontyMount
 from ag2.tools.sandbox import LanguageRunner
 
 async def main():

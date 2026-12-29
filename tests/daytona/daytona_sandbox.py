@@ -21,7 +21,7 @@ from ag2 import Variable
 from ag2.tools.sandbox import ExecResult
 from daytona import AsyncDaytona, CreateSandboxFromSnapshotParams, DaytonaConfig, DaytonaError
 
-from ag2_extensions.daytona.sandbox import DaytonaSandbox
+from ag2_extension.daytona.sandbox import DaytonaSandbox
 from tests._gate import Gate
 from tests.daytona._helpers import DaytonaApi
 from tests.daytona._helpers import api as api

@@ -34,7 +34,7 @@ class NlipConfig(ModelConfig):
     ``httpx_client_factory`` builds the ``httpx.AsyncClient`` used for each
     request; defaults to a plain client constructed from ``headers`` /
     ``timeout``. Override it (e.g. with ``httpx.ASGITransport``) for
-    in-process testing — see :mod:`ag2_extensions.nlip.testing`.
+    in-process testing — see :mod:`ag2_extension.nlip.testing`.
     """
 
     url: str

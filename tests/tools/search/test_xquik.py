@@ -16,8 +16,8 @@ from ag2.testing import TestConfig
 from ag2.tools import ToolResult
 from respx import MockRouter, Route
 
-from ag2_extensions.tools.search import XquikSearchToolkit
-from ag2_extensions.tools.search.xquik import XquikTweetSearchResponse
+from ag2_extension.tools.search import XquikSearchToolkit
+from ag2_extension.tools.search.xquik import XquikTweetSearchResponse
 
 from ._helpers import functions, invoke
 

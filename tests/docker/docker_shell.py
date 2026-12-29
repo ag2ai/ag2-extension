@@ -17,7 +17,7 @@ from ag2.tools.sandbox.adapter import ShellAdapter
 from ag2.tools.types import FunctionToolSchema
 from dirty_equals import IsPartialDict
 
-from ag2_extensions.docker import DockerEnvironment
+from ag2_extension.docker import DockerEnvironment
 from tests._helpers import assert_tool_round
 from tests.docker._engine import Engine
 
