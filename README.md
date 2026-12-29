@@ -50,10 +50,10 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules
 
 ### Installation
 
-Use **Python 3.11+**. This command installs the package from GitHub with the Monty extra and a compatible version of AG2 (`>=1.4.4,<2`):
+Use **Python 3.11+**. Install AG2 Extensions with the Monty extra and a compatible version of AG2 (`>=1.4.4,<2`):
 
 ```sh
-python -m pip install "ag2-extensions[monty] @ https://github.com/ag2ai/ag2-extensions/archive/refs/heads/main.zip"
+python -m pip install "ag2-extensions[monty]"
 ```
 
 Replace `[monty]` with another extra or combine extras like `[monty,e2b]`. For TealTiger and the compaction verifier, remove `[monty]` from the command.
