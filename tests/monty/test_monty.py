@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 import pytest
-from ag2 import Agent, Context, MemoryStream, TextInput, Variable
+from ag2 import Agent, Context, TextInput, Variable
 from ag2.events import ToolCallEvent, ToolResultsEvent
 from ag2.testing import TestConfig, TrackingConfig
 from ag2.tools import SandboxCodeTool
@@ -25,11 +25,6 @@ if TYPE_CHECKING:
     import pydantic_monty as monty
 else:
     monty = pytest.importorskip("pydantic_monty")
-
-
-@pytest.fixture
-def context() -> Context:
-    return Context(stream=MemoryStream())
 
 
 def test_core_tools_do_not_load_monty_when_installed() -> None:
