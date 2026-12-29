@@ -7,7 +7,7 @@
   </a>
 </p>
 
-<h1 align="center">AG2 Extensions</h1>
+<h1 align="center">AG2 Extension</h1>
 
 <p align="center">
   <a href="https://github.com/ag2ai/ag2-extension/actions/workflows/checks.yml">
@@ -67,7 +67,7 @@ Import these tools from [`ag2_extension.tools.search`](https://github.com/ag2ai/
 
 ### Installation
 
-Use **Python 3.11+**. Install AG2 Extensions with the Monty extra and a compatible version of AG2 (`>=1.4.4,<2`):
+Use **Python 3.11+**. Install [`ag2-extension`](https://pypi.org/project/ag2-extension/) with the Monty extra and a compatible version of AG2 (`>=1.4.4,<2`):
 
 ```sh
 python -m pip install "ag2-extension[monty]"
@@ -174,4 +174,4 @@ uv run --locked --no-default-groups --group test --extra monty pytest tests/mont
 
 ## License
 
-AG2 Extensions is licensed under the [Apache License 2.0](https://github.com/ag2ai/ag2-extension/blob/main/LICENSE).
+AG2 Extension is licensed under the [Apache License 2.0](https://github.com/ag2ai/ag2-extension/blob/main/LICENSE).
