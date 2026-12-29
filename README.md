@@ -32,7 +32,7 @@
   <a href="https://discord.gg/pAbnFJrkgZ">Join Discord</a>
 </p>
 
-Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules for tool calls, or investigate why a run failed. All seven extensions ship in one Python package. Install only the dependencies you need.
+Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, search the web, or talk to other agents over NLIP. You can also set rules for tool calls and investigate why a run failed. All extensions ship in one Python package. Install only the dependencies you need.
 
 ## Extensions
 
@@ -40,11 +40,28 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules
 | --- | --- | --- |
 | [Monty](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/monty) | Run Python locally in a sandbox without a cloud account. | `monty` |
 | [boxd](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/boxd) | Run commands on a reusable machine and keep files between tool calls. | `boxd` |
+| [Daytona](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/daytona) | Run code and commands in a cloud sandbox created from an image or snapshot. | `daytona` |
+| [Docker](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/docker) | Run code and commands in a reusable container on a running Docker engine. | `docker` |
 | [E2B](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/e2b) | Run code and shell commands in a cloud sandbox built from an E2B template. | `e2b` |
 | [Tenki](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tenki) | Run commands in a cloud sandbox with configurable CPU, memory, and disk limits. | `tenki` |
+| [NLIP](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/nlip) | Serve an agent over NLIP or use a remote NLIP agent as a model provider. | `nlip` |
 | [TealTiger](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
 | [Compaction verifier](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/compaction_verifier) | Compare blocked and repeated tool calls with full and compacted conversation histories. | None |
 | [mi4afa](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/mi4afa) | Use model activations to identify which agent and turn likely caused a failure. | `mi4afa` |
+
+### Search toolkits
+
+Import these tools from [`ag2_extensions.tools.search`](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tools/search). An extra installs a provider's SDK, not its API key.
+
+| Toolkit | What you can do | Extra |
+| --- | --- | --- |
+| `ExaToolkit` | Search the web, find similar pages, fetch content, and get answers with citations. | `exa` |
+| `FirecrawlToolkit` | Search the web and news, or read a page as Markdown, HTML, or links. | `firecrawl` |
+| `GlasserToolkit` | Search the web and look up people and companies. | None |
+| `KeenableSearchToolkit` | Search the web and fetch pages without an API key. | None |
+| `SerplySearchToolkit` | Search the web, news, and scholarly publications. | None |
+| `TinyFishSearchToolkit` | Search the web and extract content from browser-rendered pages. | `tinyfish` |
+| `XquikSearchToolkit` | Search public posts on X. | None |
 
 ## Getting started
 
@@ -56,11 +73,23 @@ Use **Python 3.11+**. Install AG2 Extensions with the Monty extra and a compatib
 python -m pip install "ag2-extensions[monty]"
 ```
 
-Replace `[monty]` with another extra or combine extras like `[monty,e2b]`. For TealTiger and the compaction verifier, remove `[monty]` from the command.
+Replace `[monty]` with another extra or combine extras like `[docker,exa,nlip]`. For entries marked **None**, install `ag2-extensions` without extras.
 
 From a local checkout, use `python -m pip install .` for the base package or `python -m pip install ".[monty]"` for the examples below.
 
-Import extensions from `ag2_extensions` (for example, `ag2_extensions.monty`) and core tools from `ag2.tools`.
+### Migrate existing imports
+
+Replace `ag2.extensions` with `ag2_extensions`. Keep the rest of the module path and the class names unchanged. Core tools still come from `ag2.tools`.
+
+```diff
+ from ag2.tools import SandboxShellTool
+-from ag2.extensions.docker import DockerEnvironment
+-from ag2.extensions.nlip import NlipConfig, NlipServer
+-from ag2.extensions.tools.search import ExaToolkit
++from ag2_extensions.docker import DockerEnvironment
++from ag2_extensions.nlip import NlipConfig, NlipServer
++from ag2_extensions.tools.search import ExaToolkit
+```
 
 ### Run Python locally
 
@@ -103,9 +132,7 @@ from ag2_extensions.tealtiger import GovernancePolicy, TealTigerMiddleware
 
 
 async def main() -> None:
-    limits = TealTigerMiddleware(
-        policies=[GovernancePolicy.rate_limit(max_calls=5, window_seconds=60)]
-    )
+    limits = TealTigerMiddleware(policies=[GovernancePolicy.rate_limit(max_calls=5, window_seconds=60)])
     async with MontyEnvironment() as env:
         agent = Agent(
             "analyst",
