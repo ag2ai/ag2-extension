@@ -147,7 +147,7 @@ class TestMontyTurn:
             assert _outputs(separate, "code_mode") == ["False\n"]
 
     @pytest.mark.skipif(not hasattr(ag2.tools, "CodeModeTool"), reason="AG2 lacks CodeModeTool")
-    async def test_code_mode_rolls_back_unfinished_calls_and_rejects_reentry(self) -> None:
+    async def test_code_mode_rolls_back_unfinished_calls(self) -> None:
         started, cleaned = asyncio.Event(), asyncio.Event()
 
         async def hold() -> None:
@@ -161,27 +161,20 @@ class TestMontyTurn:
         async def ready() -> None:
             await started.wait()
 
-        async def nested(ctx: Context) -> str:
-            async with env.open_interpreter(ctx) as session:
-                with pytest.raises(RuntimeError, match="re-enter"):
-                    await session.run_code("42", "python")
-            return "rejected"
-
         steps = [
             "state['x'] = 42",
             "state['x'] = 0\npending = tools.hold()\nawait tools.ready()",
             "state['x']",
-            "await tools.nested()",
         ]
         calls = [ToolCallEvent("code_mode", arguments=json.dumps({"code": code})) for code in steps]
         config = TrackingConfig(TestConfig(*calls, "done", raise_tool_errors=False))
         async with asyncio.timeout(10), MontyEnvironment(scope="turn", max_processes=2) as env:
-            mode = getattr(ag2.tools, "CodeModeTool")(env, tools=[hold, ready, nested])
+            mode = getattr(ag2.tools, "CodeModeTool")(env, tools=[hold, ready])
             await Agent("a", tools=[mode], config=config).ask("check rollback")
         assert cleaned.is_set()
-        _, error, value, nested_result = _outputs(config, "code_mode")
+        _, error, value = _outputs(config, "code_mode")
         assert "Await all tool calls" in error
-        assert (value, nested_result) == ("42", "rejected")
+        assert value == "42"
 
     async def test_turn_restores_python_but_not_across_asks(self) -> None:
         stream = MemoryStream()

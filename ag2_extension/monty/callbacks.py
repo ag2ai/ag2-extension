@@ -18,7 +18,7 @@ from pydantic_monty import AsyncMontySession, CollectString, ExternalModule, Mon
 _arguments = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True, allow_inf_nan=False))
 
 
-async def dump_state(session: AsyncMontySession) -> bytes | None:
+async def dump_state(session: AsyncMontySession, previous: bytes) -> bytes | None:
     # Serialize in Monty before a method can be converted to a display string.
     # A shared object can expand into many independent copies. Check that the
     # restored tree also fits alongside the next round-trip check in this worker.
@@ -28,7 +28,8 @@ _encoded = _json.dumps(state, allow_nan=False, ensure_ascii=False, separators=("
 _restored = _json.loads(_encoded)
 _valid = _restored == state
 state = _restored
-_encoded if _valid and _json.loads(_encoded) == state else None""",
+_encoded if _valid and (_encoded == _previous or _json.loads(_encoded.encode()) == state) else None""",
+        inputs={"_previous": previous.decode()},
         skip_type_check=True,
         print_callback=CollectString(max_bytes=1),
     )
@@ -42,7 +43,7 @@ _encoded if _valid and _json.loads(_encoded) == state else None""",
 async def run_with_tools(
     names: Sequence[str],
     callback: HostCallback,
-    execute: Callable[[ExternalModule], Coroutine[Any, Any, tuple[CodeRunResult, bytes | None]]],
+    execute: Callable[[ExternalModule, Callable[[], bool]], Coroutine[Any, Any, tuple[CodeRunResult, bytes | None]]],
 ) -> tuple[CodeRunResult, bytes | None]:
     # Monty runs coroutine exports in separate tasks. They can outlive feed_run,
     # including when the program starts a call without awaiting its result.
@@ -83,6 +84,13 @@ async def run_with_tools(
 
         return invoke
 
+    def finish() -> bool:
+        # Freeze the binding as soon as the guest returns. A late host failure
+        # can otherwise disappear from pending during state serialization.
+        nonlocal active
+        active = None
+        return not pending
+
     exports = {}
     for name in names:
         # Python normalizes identifiers and ExternalModule hides private attributes.
@@ -99,14 +107,9 @@ async def run_with_tools(
     stubs = "from typing import Any as _Any\n" + "".join(
         f"async def {name}(**kwargs: _Any) -> _Any: ...\n" for name in exports
     )
-    program = asyncio.create_task(execute(ExternalModule(exports, stubs=stubs)))
+    program = asyncio.create_task(execute(ExternalModule(exports, stubs=stubs), finish))
     try:
-        result, snapshot = await program
-        # AG2 can report only cancellation even if a nested tool fails during
-        # cleanup. Never publish an update that requires cancelling a callback.
-        if snapshot is not None and pending:
-            return CodeRunResult("Await all tool calls before saving state. State unchanged.", 1), None
-        return result, snapshot
+        return await program
     except asyncio.CancelledError:
         if terminal is not None:
             raise terminal from None

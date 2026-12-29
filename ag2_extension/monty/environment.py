@@ -260,6 +260,7 @@ class _MontySandbox:
         timeout: float | None,
         output: CollectString,
         tools: ExternalModule | None = None,
+        finish: Callable[[], bool] | None = None,
     ) -> tuple[CodeRunResult, bytes | None]:
         callback = self.environment.print_callback if tools is None else None
         pool = await self.environment._get_pool()
@@ -294,11 +295,14 @@ class _MontySandbox:
                     inputs=inputs,
                     external_lookup=self.environment.external_lookup if tools is None else None,
                 )
+            # AG2 may mask nested cleanup failures when cancelling a callback.
+            if self.turn_state is not None and finish is not None and not finish():
+                return CodeRunResult("Await all tool calls before saving state. State unchanged.", 1), None
             result = self._result(output.output, value, 0)
             if self.turn_state is None or result.exit_code:
                 return result, None
-            _require_active_turn(self.turn_state)
-            snapshot = await session.dump() if tools is None else await dump_state(session)
+            turn = self._turn_session()
+            snapshot = await session.dump() if tools is None else await dump_state(session, turn.callback_state)
             if snapshot is None:
                 return CodeRunResult("Monty 'state' must round-trip through JSON. State unchanged.", 1), None
             if len(snapshot) > self.environment.max_snapshot_bytes:

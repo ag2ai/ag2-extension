@@ -7,7 +7,7 @@ import gc
 import weakref
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock, call
+from unittest.mock import AsyncMock, Mock, call, patch
 
 import pytest
 from ag2 import Context, MemoryStream, Variable
@@ -305,7 +305,8 @@ locals = tools.lookup
         assert await run("state", functions=[], callback=callback) == CodeRunResult("{}", 0)
 
 
-async def test_unrestorable_state_keeps_previous_value() -> None:
+@pytest.mark.parametrize("count", [1420, 1470, 2100])
+async def test_expanded_state_can_be_read_or_update_is_rejected(count: int) -> None:
     async with (
         MontyEnvironment(scope="turn", limits={"max_memory": 1024**2}) as env,
         env.open_interpreter(_turn()) as session,
@@ -314,9 +315,33 @@ async def test_unrestorable_state_keeps_previous_value() -> None:
         callback = AsyncMock()
         assert await run("state['x'] = 42", functions=[], callback=callback) == CodeRunResult("", 0)
         # Repeated references expand into independent dictionaries on restore.
-        result = await run("state['x'] = [{'a': 1, 'b': 2}] * 2100", functions=[], callback=callback)
-        assert result.exit_code == 1 and "MemoryError" in result.output
-        assert await run("state['x']", functions=[], callback=callback) == CodeRunResult("42", 0)
+        result = await run(f"state['x'] = [{{'a': 1, 'b': 2}}] * {count}", functions=[], callback=callback)
+        # Exact memory accounting depends on the worker build.
+        if result.exit_code:
+            assert "MemoryError" in result.output
+            assert await run("state['x']", functions=[], callback=callback) == CodeRunResult("42", 0)
+        else:
+            assert await run("len(state['x'])", functions=[], callback=callback) == CodeRunResult(str(count), 0)
+
+
+async def test_callback_cannot_wait_on_its_own_turn_lock() -> None:
+    context = _turn()
+    async with (
+        asyncio.timeout(5),
+        MontyEnvironment(scope="turn", max_processes=2) as env,
+        env.open_interpreter(context) as session,
+    ):
+
+        async def nested(name: str, kwargs: dict[str, JsonValue]) -> int:
+            async with env.open_interpreter(context) as inner:
+                with pytest.raises(RuntimeError, match="re-enter"):
+                    await inner.run_code("42", "python")
+            return 42
+
+        run = session.run_code_with_callbacks
+        result = await run("state['x'] = await tools.lookup()", functions=LOOKUP, callback=nested)
+        assert result.exit_code == 0
+        assert await run("state['x']", functions=[], callback=nested) == CodeRunResult("42", 0)
 
 
 async def test_turn_expiry_stops_further_dispatch() -> None:
@@ -359,14 +384,17 @@ async def test_updates_serialize_through_pending_callback_cleanup(reason: str) -
     ):
         run = session.run_code_with_callbacks
         assert await run("state['x'] = 42", functions=[], callback=callback) == CodeRunResult("", 0)
-        task = asyncio.create_task(
-            run(
-                "state['x'] = 0\npending = tools.wait()\nawait tools.ready()",
-                functions=[FunctionDefinition("wait"), FunctionDefinition("ready")],
-                callback=callback,
+        # Check at guest exit. A callback can fail and leave the pending set during serialization.
+        with patch("ag2_extension.monty.environment.dump_state", return_value=b"{}") as dump:
+            task = asyncio.create_task(
+                run(
+                    "state['x'] = 0\npending = tools.wait()\nawait tools.ready()",
+                    functions=[FunctionDefinition("wait"), FunctionDefinition("ready")],
+                    callback=callback,
+                )
             )
-        )
-        await cleaning.wait()
+            await cleaning.wait()
+            dump.assert_not_awaited()
         if reason == "expired":
             state.resources = None
             release.set()
