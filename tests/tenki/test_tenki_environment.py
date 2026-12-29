@@ -16,8 +16,8 @@ from ag2.tools import SandboxCodeTool, SandboxShellTool
 from ag2.tools.sandbox import SandboxFactory, WorkdirAware
 from tenki import CommandResult
 
-from ag2_extensions.tenki import TenkiEnvironment, TenkiResources
-from ag2_extensions.tenki.sandbox import TenkiSandbox
+from ag2_extension.tenki import TenkiEnvironment, TenkiResources
+from ag2_extension.tenki.sandbox import TenkiSandbox
 
 
 def _fake_remote() -> Any:
@@ -46,7 +46,7 @@ def _fake_client(remote: Any, workspace_ids: tuple[str, ...] = ("workspace-1",))
 
 
 def _patch_async_client(client: Any) -> Any:
-    return patch("ag2_extensions.tenki.environment.AsyncClient", return_value=client)
+    return patch("ag2_extension.tenki.environment.AsyncClient", return_value=client)
 
 
 def test_satisfies_factory_protocol() -> None:

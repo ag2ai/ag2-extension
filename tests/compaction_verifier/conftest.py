@@ -34,7 +34,7 @@ from ag2.events import (
 )
 from ag2.testing import TestConfig
 
-from ag2_extensions.compaction_verifier import ReplayEnvironment
+from ag2_extension.compaction_verifier import ReplayEnvironment
 
 ITEMS = ("a", "b", "c", "d", "e", "f", "g", "h")
 TOKEN = "tok-7f3a"

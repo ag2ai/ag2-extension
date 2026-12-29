@@ -23,8 +23,8 @@ from ag2.tools.sandbox import ExecResult, SandboxFactory
 from daytona import DaytonaError
 from dirty_equals import IsPartialDict
 
-from ag2_extensions.daytona import DaytonaEnvironment, DaytonaResources
-from ag2_extensions.daytona.sandbox import DaytonaSandbox
+from ag2_extension.daytona import DaytonaEnvironment, DaytonaResources
+from ag2_extension.daytona.sandbox import DaytonaSandbox
 from tests._helpers import assert_tool_round
 from tests.daytona._helpers import DaytonaApi
 from tests.daytona._helpers import api as api

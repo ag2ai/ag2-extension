@@ -18,7 +18,7 @@ from ag2.tools import SandboxCodeTool, tool
 from ag2.tools.code import CodeRunResult
 from ag2.tools.sandbox import InterpreterAdapter
 
-from ag2_extensions.monty import MontyEnvironment, MontyMount
+from ag2_extension.monty import MontyEnvironment, MontyMount
 
 pytest.importorskip("pydantic_monty")
 

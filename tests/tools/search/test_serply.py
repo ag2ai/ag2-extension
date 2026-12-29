@@ -16,8 +16,8 @@ from ag2.testing import TestConfig
 from ag2.tools import ToolResult
 from respx import MockRouter, Route
 
-from ag2_extensions.tools.search import SerplySearchToolkit
-from ag2_extensions.tools.search.serply import (
+from ag2_extension.tools.search import SerplySearchToolkit
+from ag2_extension.tools.search.serply import (
     SerplyNewsResult,
     SerplyNewsSearchResponse,
     SerplyScholarResult,

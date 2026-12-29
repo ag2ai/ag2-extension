@@ -38,7 +38,7 @@ class E2BSandbox(SandboxBase):
     """Sandbox backed by an E2B cloud sandbox.
 
     All parameters are concrete values; :class:`Variable` resolution lives on
-    :class:`~ag2_extensions.e2b.E2BEnvironment`.
+    :class:`~ag2_extension.e2b.E2BEnvironment`.
 
     The sandbox is created on ``__aenter__`` (or lazily on first use) and
     killed on ``__aexit__`` / :meth:`aclose`. E2B reclaims a sandbox once its

@@ -16,9 +16,9 @@ from ag2.events import ToolCallEvent, ToolErrorEvent
 from ag2.testing import TestConfig
 from ag2.utils import AGENT_CONTEXT_DEPENDENCY_KEY
 
-from ag2_extensions.tealtiger import GovernanceMode, GovernancePolicy, TealTigerMiddleware
-from ag2_extensions.tealtiger.middleware import _TealTigerPerTurn
-from ag2_extensions.tealtiger.types import TEECReceipt
+from ag2_extension.tealtiger import GovernanceMode, GovernancePolicy, TealTigerMiddleware
+from ag2_extension.tealtiger.middleware import _TealTigerPerTurn
+from ag2_extension.tealtiger.types import TEECReceipt
 
 # ─── Test fixtures ───────────────────────────────────────────────────────────
 

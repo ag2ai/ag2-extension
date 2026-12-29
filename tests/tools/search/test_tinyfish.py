@@ -19,8 +19,8 @@ from ag2.tools import ToolResult
 from respx import MockRouter, Route
 from tinyfish import APITimeoutError, AuthenticationError, SDKError
 
-from ag2_extensions.tools.search import TinyFishSearchToolkit
-from ag2_extensions.tools.search.tinyfish import (
+from ag2_extension.tools.search import TinyFishSearchToolkit
+from ag2_extension.tools.search.tinyfish import (
     TinyFishFetchError,
     TinyFishFetchResponse,
     TinyFishFetchResult,

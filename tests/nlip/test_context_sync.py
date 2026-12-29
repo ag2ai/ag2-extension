@@ -21,8 +21,8 @@ from ag2.middleware.builtin.tools.approval import BYPASS_KEY
 from ag2.testing import TestConfig, TrackingConfig
 from nlip_sdk.nlip import NLIP_Factory, NLIP_Message
 
-from ag2_extensions.nlip import NlipConfig, NlipServer
-from ag2_extensions.nlip.testing import make_test_client_factory
+from ag2_extension.nlip import NlipConfig, NlipServer
+from ag2_extension.nlip.testing import make_test_client_factory
 
 from ._peer_variables import ScriptedHuman, scoped_peer_scenario
 

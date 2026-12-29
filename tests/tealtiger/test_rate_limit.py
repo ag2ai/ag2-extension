@@ -22,7 +22,7 @@ from ag2.events import ToolCallEvent, ToolErrorEvent, ToolResultEvent, ToolResul
 from ag2.testing import TestConfig, TrackingConfig
 from dirty_equals import IsList, IsPartialDataclass, IsStr
 
-from ag2_extensions.tealtiger import GovernanceMode, GovernancePolicy, TealTigerMiddleware
+from ag2_extension.tealtiger import GovernanceMode, GovernancePolicy, TealTigerMiddleware
 from tests._gate import Gate
 
 

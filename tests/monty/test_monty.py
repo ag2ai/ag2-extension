@@ -19,7 +19,7 @@ from ag2.tools.code import CodeLanguage, CodeRunResult
 from ag2.tools.sandbox import CommandSandbox, FileSandbox, InterpreterAdapter
 from dirty_equals import IsPartialDict
 
-from ag2_extensions.monty import MontyEnvironment, MontyMount
+from ag2_extension.monty import MontyEnvironment, MontyMount
 
 if TYPE_CHECKING:
     import pydantic_monty as monty

@@ -38,7 +38,7 @@ tracing = [
 ]
 
 [[package]]
-name = "ag2-extensions"
+name = "ag2-extension"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
@@ -87,7 +87,7 @@ tinyfish = [
 [package.dev-dependencies]
 dev = [
     { name = "ag2", extra = ["tracing"] },
-    { name = "ag2-extensions", extra = ["boxd", "daytona", "docker", "e2b", "exa", "firecrawl", "monty", "nlip", "tenki", "tinyfish"] },
+    { name = "ag2-extension", extra = ["boxd", "daytona", "docker", "e2b", "exa", "firecrawl", "monty", "nlip", "tenki", "tinyfish"] },
     { name = "aiohttp" },
     { name = "codespell" },
     { name = "dirty-equals" },
@@ -120,7 +120,7 @@ test = [
 ]
 types = [
     { name = "ag2", extra = ["tracing"] },
-    { name = "ag2-extensions", extra = ["boxd", "daytona", "docker", "e2b", "exa", "firecrawl", "monty", "nlip", "tenki", "tinyfish"] },
+    { name = "ag2-extension", extra = ["boxd", "daytona", "docker", "e2b", "exa", "firecrawl", "monty", "nlip", "tenki", "tinyfish"] },
     { name = "aiohttp" },
     { name = "dirty-equals" },
     { name = "jinja2" },
@@ -156,7 +156,7 @@ provides-extras = ["boxd", "daytona", "docker", "e2b", "exa", "firecrawl", "mi4a
 [package.metadata.requires-dev]
 dev = [
     { name = "ag2", extras = ["tracing"] },
-    { name = "ag2-extensions", extras = ["boxd", "daytona", "docker", "e2b", "exa", "firecrawl", "monty", "nlip", "tenki", "tinyfish"] },
+    { name = "ag2-extension", extras = ["boxd", "daytona", "docker", "e2b", "exa", "firecrawl", "monty", "nlip", "tenki", "tinyfish"] },
     { name = "aiohttp", specifier = ">=3.9,<4" },
     { name = "codespell", specifier = "==2.4.3" },
     { name = "dirty-equals", specifier = ">=0.11,<0.12" },
@@ -189,7 +189,7 @@ test = [
 ]
 types = [
     { name = "ag2", extras = ["tracing"] },
-    { name = "ag2-extensions", extras = ["boxd", "daytona", "docker", "e2b", "exa", "firecrawl", "monty", "nlip", "tenki", "tinyfish"] },
+    { name = "ag2-extension", extras = ["boxd", "daytona", "docker", "e2b", "exa", "firecrawl", "monty", "nlip", "tenki", "tinyfish"] },
     { name = "aiohttp", specifier = ">=3.9,<4" },
     { name = "dirty-equals", specifier = ">=0.11,<0.12" },
     { name = "jinja2", specifier = ">=3.1" },

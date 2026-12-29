@@ -16,8 +16,8 @@ from ag2 import Context, Variable
 from ag2.tools import SandboxCodeTool, SandboxShellTool
 from ag2.tools.sandbox import ExecResult, SandboxFactory, WorkdirAware
 
-from ag2_extensions.e2b import E2BEnvironment
-from ag2_extensions.e2b.sandbox import E2BSandbox
+from ag2_extension.e2b import E2BEnvironment
+from ag2_extension.e2b.sandbox import E2BSandbox
 from tests._gate import Gate
 
 
@@ -67,7 +67,7 @@ async def _run_ls(factory: E2BEnvironment) -> ExecResult:
 
 
 def _patch_create(*remotes: Any) -> Any:
-    return patch("ag2_extensions.e2b.sandbox.AsyncSandbox.create", AsyncMock(side_effect=list(remotes)))
+    return patch("ag2_extension.e2b.sandbox.AsyncSandbox.create", AsyncMock(side_effect=list(remotes)))
 
 
 def test_satisfies_factory_protocol() -> None:
@@ -178,7 +178,7 @@ class TestOpen:
     async def test_failed_creation_is_evicted_and_retried(self) -> None:
         remote = _fake_remote()
         create = AsyncMock(side_effect=[RuntimeError("quota"), remote])
-        with patch("ag2_extensions.e2b.sandbox.AsyncSandbox.create", create):
+        with patch("ag2_extension.e2b.sandbox.AsyncSandbox.create", create):
             factory = E2BEnvironment()
             with pytest.raises(RuntimeError, match="quota"):
                 async with factory.open():
@@ -235,7 +235,7 @@ class TestOpen:
         remote = _fake_remote()
         gate = Gate()
         create = AsyncMock(side_effect=_released_by(gate, remote))
-        with patch("ag2_extensions.e2b.sandbox.AsyncSandbox.create", create):
+        with patch("ag2_extension.e2b.sandbox.AsyncSandbox.create", create):
             factory = E2BEnvironment()
             creating = asyncio.create_task(_run_ls(factory))
             await gate.wait_until_running()

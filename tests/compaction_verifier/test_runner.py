@@ -16,7 +16,7 @@ from ag2.events import BaseEvent, ModelMessage, ModelResponse, ToolCallEvent, Us
 from ag2.middleware import RetryMiddleware
 from ag2.testing import TestConfig
 
-from ag2_extensions.compaction_verifier import (
+from ag2_extension.compaction_verifier import (
     ActionBudget,
     CompactionVerifier,
     IdentityCompact,
@@ -27,7 +27,7 @@ from ag2_extensions.compaction_verifier import (
     resumable_cuts,
     run_rollout,
 )
-from ag2_extensions.compaction_verifier.runner import BUDGET_REACHED
+from ag2_extension.compaction_verifier.runner import BUDGET_REACHED
 
 from .conftest import TOKEN, ContextAwareConfig, record_answer, record_trajectory, world_environment, world_tools
 

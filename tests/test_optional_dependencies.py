@@ -29,11 +29,11 @@ if __name__ == "__main__":
         ("tools.search", "FirecrawlToolkit", "firecrawl"),
         ("tools.search", "TinyFishSearchToolkit", "tinyfish"),
     ):
-        export = getattr(import_module(f"ag2_extensions.{path}"), name)
+        export = getattr(import_module(f"ag2_extension.{path}"), name)
         with pytest.raises(ImportError) as error:
             export()
-        assert f'pip install "ag2-extensions[{extra}]"' in str(error.value)
+        assert f'pip install "ag2-extension[{extra}]"' in str(error.value)
 
-    from ag2_extensions.tools.search import KeenableSearchToolkit
+    from ag2_extension.tools.search import KeenableSearchToolkit
 
     KeenableSearchToolkit()

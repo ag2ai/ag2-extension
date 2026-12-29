@@ -15,7 +15,7 @@ from ag2.annotations import Variable
 from ag2.tools.sandbox import ExecResult
 from tenki import CommandResult, CommandTimeoutError
 
-from ag2_extensions.tenki.sandbox import TenkiSandbox
+from ag2_extension.tenki.sandbox import TenkiSandbox
 
 
 def _fake_remote(

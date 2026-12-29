@@ -12,7 +12,7 @@ from http.client import parse_headers
 import pytest
 from firecrawl.v2.utils.error_handler import PaymentRequiredError
 
-from ag2_extensions.tools.search import FirecrawlToolkit
+from ag2_extension.tools.search import FirecrawlToolkit
 
 from ._helpers import invoke
 
