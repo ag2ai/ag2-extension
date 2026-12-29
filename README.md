@@ -151,22 +151,22 @@ Monty starts a fresh Python session for each call. To share state across success
 
 ### Reuse search results in Code Mode
 
-With an AG2 version that includes [`CodeModeTool`](https://github.com/ag2ai/ag2/pull/3973) and turn state, pass `MontyEnvironment(scope="turn")` to `CodeModeTool(env, tools=[search_memory, read_sources])`. Two successive programs in one `agent.ask()` can share a result without searching twice.
+With [`CodeModeTool`](https://github.com/ag2ai/ag2/pull/3973) and `MontyEnvironment(scope="turn")`, each program gets a fresh interpreter and the current `tools` catalog. Tell the agent to save reusable data in the `state` dictionary. For example, with `CodeModeTool(env, tools=[search_memory, read_sources])` it can run these programs in successive steps of one `agent.ask()`.
 
 ```python
 # First program
-results = await tools.search_memory(query="example")
-len(results)
+state["results"] = await tools.search_memory(query="example")
+len(state["results"])
 ```
 
 ```python
 # Next program
-await tools.read_sources(source_id=results[0]["id"])
+await tools.read_sources(source_id=state["results"][0]["id"])
 ```
 
-Each program starts with fresh tools and a fresh interpreter. Monty carries over public variables that round-trip through JSON, including lists and dictionaries with string keys. Names starting with `_`, configured inputs, imports, functions, pending calls and containers holding them are excluded. Ordinary `run_code` snapshots stay separate.
+Only `state` persists. It starts empty on every ask, including `reply.ask()`. Use JSON values with string keys. Saving a tool, function, pending call or other unsupported value fails the whole update. The name `state` is reserved in `inputs` only for turn-scoped callback programs.
 
-Programs on the same environment run one at a time within a turn. Monty saves data only after execution and cleanup succeed, up to `max_snapshot_bytes` of UTF-8 JSON (8 MiB by default). Errors, cancellation and timeouts preserve the previous data. A new ask, including `reply.ask()`, starts empty. The default `scope="call"` shares nothing between programs.
+Programs on the same environment run one at a time within a turn. Monty saves `state` after execution and cleanup succeed, up to `max_snapshot_bytes` of UTF-8 JSON (8 MiB by default). Errors, cancellation and timeouts preserve the previous data. Ordinary `run_code` snapshots stay separate. The default `scope="call"` shares nothing between programs.
 
 ## Development
 

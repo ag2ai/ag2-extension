@@ -128,10 +128,10 @@ class TestMontyTurn:
         def program(code: str) -> ToolCallEvent:
             return ToolCallEvent("code_mode", arguments=json.dumps({"code": code}))
 
-        check_empty = "print('results' in locals())"
+        check_empty = "print('results' in state)"
         config = _script(
-            program("results = await tools.search_memory(query='example')\nlen(results)"),
-            program("await tools.read_sources(source_id=results[0]['id'])"),
+            program("state['results'] = await tools.search_memory(query='example')\nlen(state['results'])"),
+            program("await tools.read_sources(source_id=state['results'][0]['id'])"),
         )
         async with MontyEnvironment(scope="turn", max_processes=1) as env:
             mode = getattr(ag2.tools, "CodeModeTool")(env, tools=[search_memory, read_sources])

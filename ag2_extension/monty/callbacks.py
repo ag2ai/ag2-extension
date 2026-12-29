@@ -15,36 +15,16 @@ from ag2.tools.sandbox import HostCallback
 from pydantic import ConfigDict, JsonValue, TypeAdapter, ValidationError
 from pydantic_monty import AsyncMontySession, CollectString, ExternalModule, MontyComplete
 
-_json_object = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True, allow_inf_nan=False))
+json_object = TypeAdapter(dict[str, JsonValue], config=ConfigDict(strict=True, allow_inf_nan=False))
 
 
-# Monty converts functions to display strings on the way out of the worker.
-# Filter whole bindings before that conversion, including nested references.
-_EXPORT_DATA = """
-def _monty_export(bindings):
-    import json
-    data = {}
-    for name, value in bindings.items():
-        if name.startswith("_") or name == "tools" or name in _monty_inputs:
-            continue
-        try:
-            encoded = json.dumps(value, allow_nan=False)
-        except (TypeError, ValueError):
-            continue
-        if json.loads(encoded) == value:
-            data[name] = value
-    return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-
-_monty_export(locals())
-"""
-
-
-async def export_data(session: AsyncMontySession, inputs: dict[str, Any]) -> bytes | None:
-    # Even locals() can be shadowed. Never resume a request for host work
-    # during export or let output from this internal feed escape to stdout.
+async def dump_state(session: AsyncMontySession) -> bytes | None:
+    # Serialize in Monty before a method can be converted to a display string.
+    # Reject lossy JSON conversions (e.g. integer keys) and never resume host calls.
     step = await session.feed_start(
-        _EXPORT_DATA,
-        inputs={"_monty_inputs": list(inputs)},
+        """import json as _json
+_encoded = _json.dumps(state, allow_nan=False, ensure_ascii=False, separators=(",", ":"))
+_encoded if _json.loads(_encoded) == state else None""",
         skip_type_check=True,
         print_callback=CollectString(max_bytes=1),
     )
@@ -52,17 +32,6 @@ async def export_data(session: AsyncMontySession, inputs: dict[str, Any]) -> byt
         return None
     encoded = step.output
     return encoded.encode("utf-8") if isinstance(encoded, str) else None
-
-
-def load_data(snapshot: bytes) -> dict[str, JsonValue]:
-    # Validate independently on the host. Only public identifiers can be
-    # supplied as inputs or included in the optional type checker's stubs.
-    data = _json_object.validate_json(snapshot)
-    return {name: value for name, value in data.items() if name != "tools" and _public_name(name)}
-
-
-def _public_name(name: str) -> bool:
-    return name.isidentifier() and is_normalized("NFKC", name) and not iskeyword(name) and not name.startswith("_")
 
 
 async def run_with_tools(
@@ -83,7 +52,7 @@ async def run_with_tools(
             if active is None or program.done() or program.cancelling():
                 raise RuntimeError("Monty callback has expired")
             try:
-                arguments = _json_object.validate_python(kwargs)
+                arguments = json_object.validate_python(kwargs)
             except ValidationError:
                 raise TypeError("Tool arguments must be JSON values") from None
 
@@ -118,7 +87,13 @@ async def run_with_tools(
     exports = {}
     for name in names:
         # Python normalizes identifiers and ExternalModule hides private attributes.
-        if not _public_name(name) or name in exports:
+        if (
+            not name.isidentifier()
+            or not is_normalized("NFKC", name)
+            or iskeyword(name)
+            or name.startswith("_")
+            or name in exports
+        ):
             raise ValueError(f"Invalid or duplicate Monty tool name: {name!r}")
         exports[name] = bind(name)
 

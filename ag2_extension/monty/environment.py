@@ -30,7 +30,7 @@ from pydantic_monty import (
     TypeCheckFormat,
 )
 
-from .callbacks import export_data, load_data, run_with_tools
+from .callbacks import dump_state, json_object, run_with_tools
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -105,7 +105,7 @@ def _require_active_turn(state: _TurnState | None) -> dict[object, Any]:
 class _TurnSession:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     snapshot: bytes | None = field(default=None, repr=False)
-    callback_data: dict[str, JsonValue] = field(default_factory=dict, repr=False)
+    callback_state: dict[str, JsonValue] = field(default_factory=dict, repr=False)
 
 
 @dataclass(slots=True, kw_only=True)
@@ -192,6 +192,8 @@ class _MontySandbox:
         inputs = self.inputs.copy() if self.inputs is not None else {}
         if "tools" in inputs:
             raise ValueError("Monty reserves the 'tools' input for callbacks")
+        if self.turn_state is not None and "state" in inputs:
+            raise ValueError("Monty reserves the 'state' input for turn-scoped callbacks")
 
         async def dispatch(name: str, arguments: dict[str, JsonValue]) -> JsonValue:
             if self.turn_state is not None:
@@ -233,9 +235,9 @@ class _MontySandbox:
                     turn.snapshot = snapshot
                 else:
                     try:
-                        turn.callback_data = load_data(snapshot)
+                        turn.callback_state = json_object.validate_json(snapshot)
                     except ValidationError:
-                        return CodeRunResult("Invalid Monty data. State unchanged.", 1)
+                        return CodeRunResult("Monty 'state' must be a JSON object. State unchanged.", 1)
                 return result
         except TimeoutError as exc:
             detail = str(exc) or f"execution exceeded {timeout}s"
@@ -252,23 +254,11 @@ class _MontySandbox:
         tools: ExternalModule | None,
     ) -> tuple[CodeRunResult, bytes | None]:
         callback = self.environment.print_callback if tools is None else None
-        host_inputs = inputs or {}
-        checkout = self.checkout
-        if self.turn_state is not None and tools is not None:
-            data = self._turn_session().callback_data
-            inputs = data | host_inputs
-            # Monty's type checker does not infer names from feed inputs.
-            if data and checkout["type_check"]:
-                checkout = checkout.copy()
-                stubs = checkout["type_check_stubs"] or ""
-                checkout["type_check_stubs"] = (
-                    stubs + "\nfrom typing import Any as _Any\n" + "".join(f"{name}: _Any\n" for name in data)
-                )
         pool = await self.environment._get_pool()
         async with pool.checkout(
             limits=self._execution_limits(timeout),
             external_modules=self.environment.external_modules if tools is None else {"tools": tools},
-            **checkout,
+            **self.checkout,
         ) as session:
             if self.turn_state is not None and tools is None:
                 await self._restore_turn(session)
@@ -276,9 +266,11 @@ class _MontySandbox:
                 mounts = [stack.enter_context(spec._open()) for spec in self.mounts] or None
                 if tools is not None:
                     # Import separately to preserve line numbers. Monty picks the default cwd on the first feed.
-                    await session.feed_run("import tools", mount=mounts, skip_type_check=self.skip_type_check)
+                    # Declare state for the type checker, which cannot infer names from inputs.
+                    prelude = "import tools" if self.turn_state is None else "import tools\nstate: dict"
+                    await session.feed_run(prelude, mount=mounts, skip_type_check=self.skip_type_check)
                     if self.turn_state is not None:
-                        _require_active_turn(self.turn_state)
+                        inputs = {**(inputs or {}), "state": self._turn_session().callback_state}
                 value = await session.feed_run(
                     code,
                     print_callback=output if callback is None else callback,
@@ -293,9 +285,9 @@ class _MontySandbox:
             if self.turn_state is None or result.exit_code:
                 return result, None
             _require_active_turn(self.turn_state)
-            snapshot = await session.dump() if tools is None else await export_data(session, host_inputs)
+            snapshot = await session.dump() if tools is None else await dump_state(session)
             if snapshot is None:
-                return CodeRunResult("Could not export Monty data. State unchanged.", 1), None
+                return CodeRunResult("Monty 'state' must round-trip through JSON. State unchanged.", 1), None
             if len(snapshot) > self.environment.max_snapshot_bytes:
                 return CodeRunResult("Monty snapshot too large. State unchanged; retain less data.", 1), None
             return result, snapshot
@@ -312,8 +304,9 @@ class MontyEnvironment:
 
     ``run_code_with_callbacks`` always starts a fresh session with the supplied
     ``tools``, omits external lookups and modules, and captures prints in the
-    result. In turn scope it carries over JSON data separately from ordinary
-    Python snapshots. The caller owns the outer timeout.
+    result. In turn scope only the JSON-compatible ``state`` dictionary carries
+    over between callback programs. It starts empty and stays separate from
+    ordinary Python snapshots. The caller owns the outer timeout.
 
     Pass one ``MontyMount`` or a list of them as ``mount``.
     Each session opens its own directories and closes them on exit.
