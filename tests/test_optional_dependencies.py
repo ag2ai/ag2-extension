@@ -16,7 +16,17 @@ def test_standalone_imports_without_sdks() -> None:
 
 
 if __name__ == "__main__":
-    for module in ("ag2.extensions", "daytona", "docker", "nlip_sdk", "nlip_server", "exa_py", "firecrawl", "tinyfish"):
+    for module in (
+        "ag2.extensions",
+        "daytona",
+        "docker",
+        "nlip_sdk",
+        "nlip_server",
+        "sprites",
+        "exa_py",
+        "firecrawl",
+        "tinyfish",
+    ):
         sys.modules[module] = None  # type: ignore[assignment]  # Force ModuleNotFoundError on import.
 
     for path, name, extra in (
@@ -25,6 +35,8 @@ if __name__ == "__main__":
         ("docker", "DockerEnvironment", "docker"),
         ("nlip", "NlipConfig", "nlip"),
         ("nlip", "NlipServer", "nlip"),
+        ("sprites", "SpritesEnvironment", "sprites"),
+        ("sprites", "SpritesSandbox", "sprites"),
         ("tools.search", "ExaToolkit", "exa"),
         ("tools.search", "FirecrawlToolkit", "firecrawl"),
         ("tools.search", "TinyFishSearchToolkit", "tinyfish"),

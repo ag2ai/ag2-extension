@@ -43,6 +43,7 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, search th
 | [Daytona](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/daytona) | Run code and commands in a cloud sandbox created from an image or snapshot. | `daytona` |
 | [Docker](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/docker) | Run code and commands in a reusable container on a running Docker engine. | `docker` |
 | [E2B](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/e2b) | Run code and shell commands in a cloud sandbox built from an E2B template. | `e2b` |
+| [Sprites](ag2_extension/sprites/README.md) | Run code and shell commands on an existing Sprite and share files between calls. | `sprites` |
 | [Tenki](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tenki) | Run commands in a cloud sandbox with configurable CPU, memory, and disk limits. | `tenki` |
 | [NLIP](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/nlip) | Serve an agent over NLIP or use a remote NLIP agent as a model provider. | `nlip` |
 | [TealTiger](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
