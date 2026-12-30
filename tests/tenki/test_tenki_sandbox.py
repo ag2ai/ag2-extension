@@ -8,7 +8,7 @@ import asyncio
 from pathlib import PurePosixPath
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, call
 
 import pytest
 from ag2.annotations import Variable
@@ -23,12 +23,13 @@ def _fake_remote(
     result: CommandResult | None = None,
     state: str = "RUNNING",
 ) -> Any:
+    pwd = CommandResult(argv=["/bin/pwd", "-P"], exit_code=0, stdout=b"/home/tenki\n")
     command_result = result or CommandResult(argv=["echo", "ok"], exit_code=0, stdout=b"ok\n")
     return SimpleNamespace(
         id="sb-1",
         state=state,
         wait_ready=AsyncMock(return_value=None),
-        exec=AsyncMock(return_value=command_result),
+        exec=AsyncMock(side_effect=lambda *argv, **_: pwd if argv == ("/bin/pwd", "-P") else command_result),
         fs=SimpleNamespace(
             write_bytes=AsyncMock(return_value=None),
             remove=AsyncMock(return_value=None),
@@ -90,7 +91,8 @@ class TestExec:
 
         # `ExecResult.output` is contracted to arrive already trimmed.
         assert actual == ExecResult(output="out\nerr", exit_code=3)
-        remote.exec.assert_awaited_once_with(
+        assert remote.exec.await_args_list[0] == call("/bin/pwd", "-P", cwd=".", timeout=30)
+        remote.exec.assert_awaited_with(
             "python",
             "-c",
             "print(42)",
@@ -228,6 +230,7 @@ class TestExec:
         sandbox = TenkiSandbox(
             client=_fake_client(remote),
             create_options={"workspace_id": "workspace-1"},
+            workdir="/srv",
         )
 
         assert await sandbox.exec(["sleep", "10"], timeout=2) == ExecResult(
@@ -257,6 +260,7 @@ class TestFileIO:
         )
         await sandbox.put_file(PurePosixPath("hello.txt"), b"world")
         await sandbox.remove_file(PurePosixPath("hello.txt"))
+        remote.exec.assert_not_awaited()
         remote.fs.write_bytes.assert_awaited_once_with("/srv/hello.txt", b"world")
         remote.fs.remove.assert_awaited_once_with("/srv/hello.txt", recursive=False)
 
@@ -270,6 +274,14 @@ class TestFileIO:
 
 @pytest.mark.asyncio
 class TestLifecycle:
+    async def test_invalid_home_terminates_created_sandbox(self) -> None:
+        remote = _fake_remote()
+        remote.exec = AsyncMock(return_value=CommandResult(argv=["/bin/pwd", "-P"], exit_code=0, stdout=b"relative\n"))
+        sandbox = TenkiSandbox(client=_fake_client(remote), create_options={})
+        with pytest.raises(RuntimeError, match="working directory"):
+            await sandbox.__aenter__()
+        remote.close_if_open.assert_awaited_once()
+
     async def test_aenter_creates_without_waiting_in_create_and_aclose_terminates(self) -> None:
         remote = _fake_remote()
         client = _fake_client(remote)

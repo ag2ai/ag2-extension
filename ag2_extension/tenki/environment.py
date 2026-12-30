@@ -65,7 +65,7 @@ class TenkiEnvironment:
         resources: TenkiResources | None = None,
         timeout: float = 60,
         max_duration: float = 900,
-        workdir: str = "/home/tenki",
+        workdir: str | None = None,
     ) -> None:
         """Configure the sandboxes this factory hands out.
 
@@ -88,7 +88,7 @@ class TenkiEnvironment:
                 backstop that reclaims the sandbox if client cleanup never
                 runs. Must be > 0.
             workdir: Sandbox-side directory commands and relative paths
-                resolve against.
+                resolve against. Defaults to the guest user's home.
 
         Raises:
             ValueError: If ``timeout`` or ``max_duration`` is not positive.
@@ -115,7 +115,9 @@ class TenkiEnvironment:
     @property
     def workdir(self) -> PurePosixPath:
         """Sandbox-side working directory commands and file writes resolve against."""
-        return PurePosixPath(self._workdir)
+        # The shell tool needs a home anchor before any session exists. A bare
+        # "." would leave parent components intact in AG2's lexical path checks.
+        return PurePosixPath("~" if self._workdir is None else self._workdir)
 
     def code_environment(self, *, languages: tuple[CodeLanguage, ...] = ("python", "bash")) -> CodeAdapter:
         """A :class:`~ag2.tools.sandbox.CodeAdapter` wired for Tenki's guest image.

@@ -70,7 +70,7 @@ class TenkiSandbox(SandboxBase):
         client: AsyncClient,
         create_options: dict[str, Any],
         timeout: float = 60,
-        workdir: str = "/home/tenki",
+        workdir: str | None = None,
     ) -> None:
         for name, value in (("client", client), ("create_options", create_options)):
             if isinstance(value, Variable):
@@ -84,7 +84,7 @@ class TenkiSandbox(SandboxBase):
         self._client: AsyncClient | None = client
         self._create_options = create_options
         self._default_timeout = timeout
-        self._workdir = PurePosixPath(workdir)
+        self._workdir = None if workdir is None else PurePosixPath(workdir)
         self._sandbox: AsyncSandbox | None = None
         self._ready = False
         self._lock: asyncio.Lock | None = None
@@ -98,7 +98,7 @@ class TenkiSandbox(SandboxBase):
 
     @property
     def workdir(self) -> PurePosixPath:
-        return self._workdir
+        return self._workdir if self._workdir is not None else PurePosixPath("~")
 
     @property
     def host_workdir(self) -> Path | None:
@@ -140,7 +140,7 @@ class TenkiSandbox(SandboxBase):
         try:
             result = await sandbox.exec(
                 *argv,
-                cwd=str(self._workdir),
+                cwd=str(self.workdir),
                 env=env,
                 timeout=exec_timeout,
             )
@@ -164,14 +164,14 @@ class TenkiSandbox(SandboxBase):
         if path.is_absolute():
             raise ValueError(f"Absolute paths are not allowed in put_file: {path}")
         sandbox = await self._ensure_sandbox()
-        await sandbox.fs.write_bytes(str(self._workdir / path), content)
+        await sandbox.fs.write_bytes(str(self.workdir / path), content)
 
     async def remove_file(self, path: PurePosixPath) -> None:
         if path.is_absolute():
             raise ValueError(f"Absolute paths are not allowed in remove_file: {path}")
         sandbox = await self._ensure_sandbox()
         with suppress(TenkiFileNotFoundError):
-            await sandbox.fs.remove(str(self._workdir / path), recursive=False)
+            await sandbox.fs.remove(str(self.workdir / path), recursive=False)
 
     async def _ensure_sandbox(self) -> AsyncSandbox:
         if self._closed:
@@ -197,6 +197,13 @@ class TenkiSandbox(SandboxBase):
             try:
                 if sandbox.state != "RUNNING":
                     await sandbox.wait_ready(self._default_timeout)
+                if self._workdir is None:
+                    # Relative cwd resolves under the guest home on both base images.
+                    result = await sandbox.exec("/bin/pwd", "-P", cwd=".", timeout=self._default_timeout)
+                    home = PurePosixPath(result.stdout_text.rstrip("\n"))
+                    if not result.ok or not home.is_absolute():
+                        raise RuntimeError("Could not resolve the Tenki sandbox working directory.")
+                    self._workdir = home
             except BaseException:
                 try:
                     await asyncio.shield(sandbox.close_if_open())

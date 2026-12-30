@@ -13,10 +13,10 @@ try:
     from .environment import TenkiEnvironment, TenkiResources
 except ImportError as e:
     TenkiEnvironment = missing_additional_dependency(  # type: ignore[misc]
-        "TenkiEnvironment", "tenki>=1.4.0,<2", e
+        "TenkiEnvironment", "tenki>=1.4.2,<2", e
     )
     TenkiResources = missing_additional_dependency(  # type: ignore[misc]
-        "TenkiResources", "tenki>=1.4.0,<2", e
+        "TenkiResources", "tenki>=1.4.2,<2", e
     )
 
 __all__ = (
