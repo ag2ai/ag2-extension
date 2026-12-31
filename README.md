@@ -40,7 +40,7 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, search th
 | --- | --- | --- |
 | [Monty](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/monty) | Run Python locally in a sandbox without a cloud account. | `monty` |
 | [boxd](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/boxd) | Run commands on a reusable machine and keep files between tool calls. | `boxd` |
-| [Daytona](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/daytona) | Run code and commands in a cloud sandbox created from an image or snapshot. | `daytona` |
+| [Daytona](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/daytona) | Run code and commands in a [Daytona v2](#daytona-v2) cloud sandbox created from an image. | `daytona` |
 | [Docker](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/docker) | Run code and commands in a reusable container on a running Docker engine. | `docker` |
 | [E2B](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/e2b) | Run code and shell commands in a cloud sandbox built from an E2B template. | `e2b` |
 | [Tenki](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tenki) | Run commands in a cloud sandbox with configurable CPU, memory, and disk limits. | `tenki` |
@@ -90,6 +90,21 @@ Replace `ag2.extensions` with `ag2_extension`. Keep the rest of the module path 
 +from ag2_extension.nlip import NlipConfig, NlipServer
 +from ag2_extension.tools.search import ExaToolkit
 ```
+
+### Daytona v2
+
+`ag2_extension.daytona` creates sandboxes on Daytona v2. The bundled `ag2.extensions.daytona` and `ag2-extension` 0.1.0 use Daytona v0. Your API key works on both, and the class names are the same. Check these arguments of `DaytonaEnvironment` when you move:
+
+| Argument | On Daytona v2 |
+| --- | --- |
+| `api_url` | Not needed. Daytona v2 runs only on Daytona Cloud, so a custom URL is an error. To keep using one, install `ag2-extension[daytona]==0.1.0`. |
+| `snapshot` | Name of an image in your Daytona project. The container snapshots you made on v0 are listed there. |
+| `image` | A registry reference, as before. Replace `daytona.Image` with `daytona.v2.ImageBuilder`. |
+| `resources` | Same units. It now also applies when you don't set `image`. |
+| `lifetime` | New. Daytona v2 deletes every sandbox after a set time, even one in use. The default is a day. |
+| `create_timeout` | New. Seconds a sandbox has to start, including its image and the wait for free capacity. The default is 300. |
+
+Daytona's default image has Python and Bash but no Node.js. To run JavaScript, use an image such as `node:22`. Commands start in the image's working directory, which is `/root` in the default image. Set `DAYTONA_API_KEY` in the environment, because the v2 SDK does not read `.env` files.
 
 ### Run Python locally
 

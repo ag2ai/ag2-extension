@@ -20,14 +20,16 @@ from tests.daytona._helpers import api as api
 
 
 @pytest.mark.asyncio
-async def test_sdk_uses_environment_endpoint_when_url_is_omitted(api: DaytonaApi) -> None:
+async def test_exit_deletes_a_sandbox_left_open(api: DaytonaApi) -> None:
     # Start the SDK directly so its import and the environment suite don't share one subprocess timeout.
     await asyncio.to_thread(
-        run_module, "tests.daytona.daytona_environment", env={**sdk_env(), "DAYTONA_API_URL": api.url}
+        run_module,
+        "tests.daytona.daytona_environment",
+        env={**sdk_env(), "DAYTONA_V2_API_URL": api.url, "DAYTONA_API_KEY": "ambient-key"},
     )
-    assert api.credentials == ["Bearer dummy"]
-    assert api.commands == [IsPartialDict({"command": "ls", "timeout": 60})]
-    assert api.deletes == ["sb-1"]
+    assert api.credentials == ["Bearer ambient-key"]
+    assert api.commands == [IsPartialDict({"shellCommand": "ls", "timeoutMs": 60000})]
+    assert api.deletes == ["sbx_1"]
 
 
 @pytest.mark.parametrize("suite", ["environment", "sandbox"])

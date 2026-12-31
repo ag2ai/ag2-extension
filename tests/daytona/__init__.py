@@ -7,13 +7,10 @@ import sys
 
 
 def sdk_env() -> dict[str, str]:
-    # Daytona consults .env and .env.local even with an explicit API URL.
-    # Process variables take precedence, including in the endpoint test's child.
+    # The SDK reads these from the process, including in the exit test's child.
     return {
         "DAYTONA_OTEL_ENABLED": "false",
-        "DAYTONA_EXPERIMENTAL_OTEL_ENABLED": "false",
         "OTEL_SDK_DISABLED": "true",
-        "DAYTONA_TARGET": "local",
         "PYTEST_PLUGINS": "tests.daytona",
     }
 

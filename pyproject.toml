@@ -27,7 +27,7 @@ dependencies = ["ag2>=1.4.4,<2"]
 
 [project.optional-dependencies]
 boxd = ["boxd>=0.3.0,<1"]
-daytona = ["daytona>=0.171.0,<1"]
+daytona = ["daytona>=2.20.0,<3"]
 docker = ["docker>=6.0.0,<8"]
 e2b = ["e2b>=2.0.0,<3"]
 exa = ["exa-py>=2.12.1,<3"]
