@@ -35,6 +35,7 @@ class DaytonaApi:
     uploads: list[tuple[str, bytes]] = field(default_factory=list)
     removals: list[dict[str, str]] = field(default_factory=list)
     create_gate: Gate | None = None
+    delete_gate: Gate | None = None
     exec_gate: Gate | None = None
     create_status: int = 202
     read_status: int = 200
@@ -157,6 +158,8 @@ class DaytonaApi:
         self.deletes.append(sandbox_id)
         assert request.task is not None
         self.connections.append(request.task)
+        if self.delete_gate:
+            await self.delete_gate.pause()
         if self.delete_status != 202:
             return self.refuse("cannot delete", self.delete_status)
         return web.json_response({"id": sandbox_id, "status": "deleting"}, status=202)
@@ -235,7 +238,6 @@ async def api(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[DaytonaApi]:
         try:
             yield daytona
         finally:
-            if daytona.create_gate:
-                daytona.create_gate.release()
-            if daytona.exec_gate:
-                daytona.exec_gate.release()
+            for gate in (daytona.create_gate, daytona.delete_gate, daytona.exec_gate):
+                if gate:
+                    gate.release()

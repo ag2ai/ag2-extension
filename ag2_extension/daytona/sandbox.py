@@ -249,11 +249,16 @@ class DaytonaSandbox(SandboxBase):
             try:
                 sandbox = await self._create()
             except BaseException:
-                # Finish the cleanup under the lock, even if this task is cancelled again.
+                # Finish the cleanup under the lock, even if this task is cancelled meanwhile.
                 cleanup = asyncio.ensure_future(self._delete())
+                cancelled: asyncio.CancelledError | None = None
                 while not cleanup.done():
-                    with suppress(asyncio.CancelledError):
+                    try:
                         await asyncio.shield(cleanup)
+                    except asyncio.CancelledError as e:
+                        cancelled = e
+                if cancelled is not None:
+                    raise cancelled
                 raise
             logger.info("Daytona sandbox created (id=%s)", sandbox.id)
             self._sandbox = sandbox

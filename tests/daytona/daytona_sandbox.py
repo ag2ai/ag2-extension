@@ -240,6 +240,18 @@ class TestFailedCreation:
         assert len(api.keys) == 2 and len(set(api.keys)) == 1
         assert api.deletes == ["sbx_1"]
 
+    async def test_cancellation_during_cleanup_is_not_lost(self, sandbox: DaytonaSandbox, api: DaytonaApi) -> None:
+        api.sandbox_status, api.error = "failed", "boot_timed_out"
+        api.delete_gate = cleanup = Gate()
+        async with asyncio.TaskGroup() as group:
+            command = group.create_task(sandbox.exec(["ls"]))
+            await cleanup.wait_until_running()
+            command.cancel()
+            cleanup.release()
+        assert command.cancelled()
+        assert api.deletes == ["sbx_1"]
+        assert sandbox.sandbox_id is None
+
     @pytest.mark.parametrize("status", [500, 504])
     async def test_unclear_create_is_checked_again(self, sandbox: DaytonaSandbox, api: DaytonaApi, status: int) -> None:
         api.create_status = status
