@@ -89,8 +89,8 @@ class DaytonaEnvironment:
                 container snapshots you made on v0 are images on v2, so their
                 names work here.
             image: Registry reference to import, such as ``"python:3.12"``, or
-                a ``daytona.v2.ImageBuilder`` to build. Daytona keeps the
-                result, so only the first sandbox waits for it.
+                a ``daytona.v2.ImageBuilder`` to build. Daytona reuses the
+                result until no sandbox has been created from it for 7 days.
             env_vars: Environment variables set in the sandbox.
             resources: Size of the sandbox.
             timeout: Default per-command timeout in seconds.
@@ -98,9 +98,10 @@ class DaytonaEnvironment:
                 image and its wait for free capacity. A sandbox that does not
                 start in time is deleted.
             lifetime: Seconds after which Daytona deletes the sandbox, in use
-                or not; the next call then starts a new one. It is the backstop
-                if client cleanup never runs. Daytona allows at most a day,
-                unless your organization or its plan sets another maximum.
+                or not. The next call reports that it is gone, and the call
+                after that starts a new one. It is the backstop if client
+                cleanup never runs. Daytona allows at most a day, unless your
+                organization or its plan sets another maximum.
             workdir: Sandbox-side directory for uploaded files. Commands run
                 in the image's own working directory.
 
