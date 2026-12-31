@@ -98,7 +98,7 @@ Replace `ag2.extensions` with `ag2_extension`. Keep the rest of the module path 
 | Argument | On Daytona v2 |
 | --- | --- |
 | `api_url` | Not needed. Daytona v2 runs only on Daytona Cloud, so a custom URL is an error. To keep using one, install `ag2-extension[daytona]==0.1.0`. |
-| `snapshot` | Name of an image in your Daytona project. The container snapshots you made on v0 are listed there. |
+| `snapshot` | Name of an image that was pulled, built or captured on Daytona v2. Daytona copies v0 snapshots to v2 as images, but a copied one cannot be started yet. Pass the image it was made from as `image` instead, or stay on 0.1.0. |
 | `image` | A registry reference, as before. Replace `daytona.Image` with `daytona.v2.ImageBuilder`. |
 | `resources` | Same units. It now also applies when you don't set `image`. |
 | `lifetime` | New. Daytona v2 deletes every sandbox after a set time, even one in use. The default is a day. |

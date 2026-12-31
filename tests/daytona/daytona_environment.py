@@ -21,7 +21,7 @@ from ag2.testing import TestConfig, TrackingConfig
 from ag2.tools import SandboxCodeTool, SandboxShellTool
 from ag2.tools.sandbox import ExecResult, SandboxFactory
 from daytona import DaytonaError
-from daytona.v2 import ImageBuilder
+from daytona.v2 import ImageBuilder, ImageNotFoundError
 from dirty_equals import IsInt, IsPartialDict
 
 from ag2_extension.daytona import DaytonaEnvironment, DaytonaResources
@@ -174,6 +174,24 @@ class TestOpen:
                 async with factory.open():
                     pass
         assert api.creates == []
+
+    @pytest.mark.parametrize(
+        ("source", "message"),
+        [
+            ({"snapshot": "team/app:1.0"}, "'team-app-1.0'.*pulled, built or captured on v2.*as `image` instead"),
+            ({"image": "python:3.12"}, "^creation denied"),
+        ],
+    )
+    async def test_snapshot_that_v2_cannot_start_is_explained(
+        self, api: DaytonaApi, source: dict[str, str], message: str
+    ) -> None:
+        api.create_status, api.code = 404, "IMAGE_NOT_FOUND"
+        async with DaytonaEnvironment(api_key="test", **source) as factory:  # type: ignore[arg-type]
+            with pytest.raises(ImageNotFoundError, match=message):
+                async with factory.open():
+                    pass
+        assert len(api.creates) == 1
+        assert api.deletes == []
 
     async def test_resolved_snapshot_and_image_conflict(self, api: DaytonaApi, context: Context) -> None:
         context.variables["image"] = "python:3.12"

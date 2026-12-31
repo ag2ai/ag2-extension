@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from ag2.annotations import Variable
 from ag2.tools.builtin._resolve import resolve_variable
 from daytona import DEFAULT_V2_API_URL, V0_API_URL, AsyncDaytona, DaytonaConfig
-from daytona.v2 import DISABLED, ImageBuilder, Resources
+from daytona.v2 import DISABLED, ImageBuilder, ImageNotFoundError, Resources
 
 from .sandbox import DaytonaSandbox
 
@@ -85,9 +85,9 @@ class DaytonaEnvironment:
                 error, because v2 runs only on Daytona Cloud.
             target: Daytona region, such as ``"us"`` or ``"eu"``. Falls back
                 to ``DAYTONA_TARGET``, then to your project's region.
-            snapshot: Name or ID of an image in your Daytona project. The
-                container snapshots you made on v0 are images on v2, so their
-                names work here.
+            snapshot: Name or ID of an image that was pulled, built or
+                captured on Daytona v2. Daytona copies v0 snapshots to v2 as
+                images, but a copied one cannot be started yet.
             image: Registry reference to import, such as ``"python:3.12"``, or
                 a ``daytona.v2.ImageBuilder`` to build. Daytona reuses the
                 result until no sandbox has been created from it for 7 days.
@@ -215,7 +215,16 @@ class DaytonaEnvironment:
                 )
                 self._cache[key] = sandbox
 
-        await sandbox.__aenter__()
+        try:
+            await sandbox.__aenter__()
+        except ImageNotFoundError as e:
+            if snapshot is None:
+                raise
+            raise ImageNotFoundError(
+                f"Daytona v2 found no usable image {snapshot!r}. `snapshot` must name an image that was pulled, built or "
+                "captured on v2. A snapshot copied from v0 can be listed there but not usable yet. Pass a registry "
+                "reference or a `daytona.v2.ImageBuilder` as `image` instead."
+            ) from e
         # Factory owns the lifecycle; do not delete on scope exit.
         yield sandbox
 
