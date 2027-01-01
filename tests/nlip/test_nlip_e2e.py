@@ -4,13 +4,10 @@
 
 import asyncio
 import json
-from collections.abc import Sequence
-from typing import Any
 
 import pytest
 from ag2 import Agent, Context, ToolResult, tool
 from ag2.events import (
-    BaseEvent,
     ClientToolHandoff,
     ModelMessage,
     ModelRequest,
@@ -22,32 +19,17 @@ from ag2.events import (
     ToolResultEvent,
     ToolResultsEvent,
 )
-from ag2.testing import TestClient, TestConfig, TrackingConfig
+from ag2.testing import Gate, TestConfig, TrackingConfig
 from nlip_sdk.nlip import NLIP_Factory, NLIP_Message
 
 from ag2_extension.nlip import NlipConfig, NlipServer
 from ag2_extension.nlip.errors import NlipServerError, RehydratedNlipToolError
 from ag2_extension.nlip.mappers import ParsedNlipRequest, build_request_message, parse_request_message
 from ag2_extension.nlip.testing import make_test_client_factory
-from tests._gate import Gate
 
 
 def remote_config(server: NlipServer) -> NlipConfig:
     return NlipConfig(url="http://test", httpx_client_factory=make_test_client_factory(server))
-
-
-def paused_model(gate: Gate) -> TrackingConfig:
-    # AG2 1.4.4 cannot take a Gate directly in TestConfig's script.
-    class PausedClient(TestClient):
-        async def __call__(self, messages: Sequence[BaseEvent], context: Context, **kwargs: Any) -> ModelResponse:
-            await gate.pause()
-            return await super().__call__(messages, context, **kwargs)
-
-    class PausedConfig(TestConfig):
-        def create(self) -> TestClient:
-            return PausedClient("ok")
-
-    return TrackingConfig(PausedConfig())
 
 
 def show_color(item: str) -> ToolResult:
@@ -79,7 +61,7 @@ class TestNlipServer:
 
     async def test_concurrent_requests_have_independent_contexts(self) -> None:
         gate = Gate()
-        model = paused_model(gate)
+        model = TrackingConfig(TestConfig(gate, "ok"))
         client = Agent("client", config=remote_config(NlipServer(Agent("server", config=model))))
 
         async with asyncio.TaskGroup() as group:
@@ -97,7 +79,7 @@ class TestNlipServer:
 
     async def test_cancelling_a_request_stops_that_turn_and_leaves_the_server_usable(self) -> None:
         gate = Gate()
-        model = paused_model(gate)
+        model = TrackingConfig(TestConfig(gate, "ok"))
         server = NlipServer(Agent("server", config=model))
         client = Agent("client", config=remote_config(server))
 

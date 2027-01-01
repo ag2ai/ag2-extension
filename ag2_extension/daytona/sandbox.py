@@ -2,16 +2,14 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Adapt the Daytona v2 Python SDK to AG2's sandbox protocol."""
+"""Adapt Daytona SDK 2.x to AG2's sandbox protocol."""
 
 import asyncio
 import atexit
 import inspect
 import logging
 import math
-import os
 import shlex
-import time
 import uuid
 from collections.abc import Callable, Coroutine
 from contextlib import suppress
@@ -23,7 +21,6 @@ import httpx
 from ag2.annotations import Variable
 from ag2.tools.sandbox import ExecResult, SandboxBase
 from daytona import (
-    DEFAULT_V2_API_URL,
     AsyncDaytona,
     DaytonaError,
     DaytonaInternalServerError,
@@ -31,6 +28,7 @@ from daytona import (
     DaytonaRateLimitError,
     DaytonaTimeoutError,
 )
+from daytona.v0 import AsyncSandboxV0
 from daytona.v2 import (
     AsyncSandbox,
     ImageBuilder,
@@ -39,10 +37,11 @@ from daytona.v2 import (
     SandboxTerminalStateError,
 )
 
+from ._v0 import SelfHostedClient
+
 logger = logging.getLogger(__name__)
 
-# How much longer the client waits than Daytona's own deadlines, so that
-# Daytona's verdict arrives before the client gives up.
+# Give Daytona time to report a command timeout before the client gives up.
 _GRACE = 10
 
 # Daytona keeps an image in one narrow region. The two shared v0 targets are
@@ -51,14 +50,14 @@ _IMAGE_REGIONS = {"us": "us-east", "eu": "eu-central"}
 
 
 class DaytonaSandbox(SandboxBase):
-    """Sandbox backed by a Daytona v2 cloud sandbox.
+    """Sandbox backed by Daytona v2 or a self-hosted v0 server.
 
     All shaping parameters are concrete values — :class:`Variable`
     resolution lives on :class:`DaytonaEnvironment`.
 
     Lifecycle: the sandbox is created on ``__aenter__`` and torn down
     on ``__aexit__`` / :meth:`aclose`. Lazy creation on first call is
-    retained as a safety net. A create that fails, runs out of time or is
+    retained as a safety net. On v2, a create that fails, runs out of time or is
     cancelled also deletes the sandbox it may have left behind, and a delete
     that fails is retried by the next create, :meth:`aclose` and at exit. The
     ``lifecycle_policy`` in ``params`` is the server-side backstop.
@@ -68,7 +67,10 @@ class DaytonaSandbox(SandboxBase):
     Args:
         client: Client the sandbox is created with. Closed by :meth:`aclose`.
         params: Keyword arguments for the SDK's ``v2.create``, such as
-            ``env``, ``resources``, ``region`` and ``lifecycle_policy``.
+            ``env``, ``resources``, ``region`` and ``lifecycle_policy``. The
+            adapter reserves ``image``, ``idempotency_key``, ``wait_seconds``
+            and ``create_timeout_seconds``; use ``image`` and ``create_timeout``
+            on this constructor instead.
         image: Name or ID of an image in the Daytona project, or an
             ``ImageBuilder`` to import or build first. ``None`` uses
             Daytona's default image.
@@ -76,14 +78,14 @@ class DaytonaSandbox(SandboxBase):
         create_timeout: Seconds a new sandbox has to start, including its
             image and its wait for free capacity.
         workdir: Sandbox-side directory for uploaded files.
-        api_key: Key for the cleanup at exit, which cannot use ``client``.
-            Falls back to ``DAYTONA_API_KEY``.
+        api_key: Optional key for cleanup at exit. Defaults to the key
+            resolved by the SDK client.
     """
 
     def __init__(
         self,
         *,
-        client: AsyncDaytona,
+        client: AsyncDaytona | SelfHostedClient,
         params: dict[str, Any],
         image: str | ImageBuilder | None = None,
         timeout: int = 60,
@@ -98,19 +100,23 @@ class DaytonaSandbox(SandboxBase):
                     "Wrap with DaytonaEnvironment to resolve Variables from a Context."
                 )
 
+        for name in ("image", "idempotency_key", "wait_seconds", "create_timeout_seconds"):
+            if name in params:
+                raise ValueError(f"`{name}` is managed by DaytonaSandbox and cannot be passed in `params`.")
+
         if timeout < 1:
             raise ValueError("`timeout` must be >= 1 second.")
         if create_timeout < 1:
             raise ValueError("`create_timeout` must be >= 1 second.")
 
-        self._client: AsyncDaytona | None = client
-        self._params = params
+        self._client: AsyncDaytona | SelfHostedClient | None = client
+        self._params = params.copy()
         self._image = image
         self._default_timeout = timeout
         self._create_timeout = create_timeout
         self._workdir = PurePosixPath(workdir)
         self._api_key = api_key
-        self._sandbox: AsyncSandbox | None = None
+        self._sandbox: AsyncSandbox | AsyncSandboxV0 | None = None
         # Set as soon as Daytona names the sandbox, so cleanup can reach one
         # that never started; `_sandbox` is set only once it is ready.
         self._sandbox_id: str | None = None
@@ -174,6 +180,9 @@ class DaytonaSandbox(SandboxBase):
         sandbox = await self._ensure_sandbox()
         exec_timeout = timeout if timeout is not None else self._default_timeout
         try:
+            if not isinstance(sandbox, AsyncSandbox):
+                response = await sandbox.process.exec(shlex.join(argv), env=env, timeout=math.ceil(exec_timeout))
+                return ExecResult(output=response.result or "", exit_code=response.exit_code or 0)
             result = await sandbox.exec(
                 shlex.join(argv),
                 env=env,
@@ -206,7 +215,11 @@ class DaytonaSandbox(SandboxBase):
             raise ValueError(f"Absolute paths are not allowed in put_file/get_file: {path}")
         sandbox = await self._ensure_sandbox()
         try:
-            await sandbox.fs.write_bytes(str(self._workdir / path), content)
+            target = str(self._workdir / path)
+            if isinstance(sandbox, AsyncSandbox):
+                await sandbox.fs.write_bytes(target, content)
+            else:
+                await sandbox.fs.upload_file(content, target)
         except DaytonaError:
             await self._close_if_gone(sandbox)
             raise
@@ -215,10 +228,18 @@ class DaytonaSandbox(SandboxBase):
         if path.is_absolute():
             raise ValueError(f"Absolute paths are not allowed in remove_file: {path}")
         sandbox = await self._ensure_sandbox()
-        with suppress(DaytonaNotFoundError):
-            await sandbox.fs.remove(str(self._workdir / path))
+        try:
+            target = str(self._workdir / path)
+            if isinstance(sandbox, AsyncSandbox):
+                await sandbox.fs.remove(target)
+            else:
+                await sandbox.fs.delete_file(target)
+        except DaytonaError as e:
+            # Missing files are harmless, but a missing sandbox invalidates the cache.
+            if await self._close_if_gone(sandbox) or not isinstance(e, DaytonaNotFoundError):
+                raise
 
-    async def _close_if_gone(self, sandbox: AsyncSandbox) -> bool:
+    async def _close_if_gone(self, sandbox: AsyncSandbox | AsyncSandboxV0) -> bool:
         """Close this object if Daytona no longer runs ``sandbox``, so that
         :class:`DaytonaEnvironment` replaces it. Returns whether it did."""
         try:
@@ -233,7 +254,7 @@ class DaytonaSandbox(SandboxBase):
         await self.aclose()
         return True
 
-    async def _ensure_sandbox(self) -> AsyncSandbox:
+    async def _ensure_sandbox(self) -> AsyncSandbox | AsyncSandboxV0:
         if self._closed:
             raise RuntimeError("DaytonaSandbox has been closed.")
         if self._sandbox is not None:
@@ -246,9 +267,11 @@ class DaytonaSandbox(SandboxBase):
             # A sandbox left behind by a failed create must be gone before a new one exists.
             if self._sandbox_id is not None and not await self._delete():
                 raise RuntimeError(f"Daytona sandbox {self._sandbox_id} failed to start and could not be deleted.")
+            deadline = asyncio.get_running_loop().time() + self._create_timeout
             try:
-                sandbox = await self._create()
-            except BaseException:
+                async with asyncio.timeout_at(deadline):
+                    sandbox = await self._create(deadline)
+            except BaseException as exc:
                 # Finish the cleanup under the lock, even if this task is cancelled meanwhile.
                 cleanup = asyncio.ensure_future(self._delete())
                 cancelled: asyncio.CancelledError | None = None
@@ -259,18 +282,27 @@ class DaytonaSandbox(SandboxBase):
                         cancelled = e
                 if cancelled is not None:
                     raise cancelled
+                if isinstance(exc, TimeoutError):
+                    raise DaytonaTimeoutError(
+                        f"Daytona sandbox creation timed out after {self._create_timeout}s"
+                    ) from exc
                 raise
             logger.info("Daytona sandbox created (id=%s)", sandbox.id)
             self._sandbox = sandbox
             return sandbox
 
-    async def _create(self) -> AsyncSandbox:
+    async def _create(self, deadline: float) -> AsyncSandbox | AsyncSandboxV0:
         assert self._client is not None
-        deadline = time.monotonic() + self._create_timeout
+        if isinstance(self._client, SelfHostedClient):
+            assert not isinstance(self._image, ImageBuilder)
+            hosted = await self._client.create(image=self._image, timeout=_seconds_until(deadline), **self._params)
+            self._own(hosted.id)
+            return hosted
         if self._request is None:
             image = self._image
             if isinstance(image, ImageBuilder):
                 image = await self._build_image(image, deadline)
+            remaining = _seconds_until(deadline)
             self._request = partial(
                 self._client.v2.create,
                 image,
@@ -278,9 +310,11 @@ class DaytonaSandbox(SandboxBase):
                 idempotency_key=uuid.uuid4().hex,
                 # Without this, a create that finds no free capacity stays
                 # queued for up to a day and then starts, unused and billed.
-                create_timeout_seconds=_seconds_until(deadline),
+                create_timeout_seconds=remaining,
             )
-        sandbox = await self._send_request(wait_seconds=_seconds_until(deadline) + _GRACE)
+        else:
+            remaining = _seconds_until(deadline)
+        sandbox = await self._send_request(wait_seconds=remaining)
         if sandbox.state != "started":
             await sandbox.wait(until="started", timeout=_seconds_until(deadline))
         return sandbox
@@ -307,7 +341,7 @@ class DaytonaSandbox(SandboxBase):
 
         A step of its own, so that an interrupted create can be repeated as is.
         """
-        assert self._client is not None
+        assert isinstance(self._client, AsyncDaytona)
         images = self._client.v2.images
         options: dict[str, Any] = {"create_timeout_seconds": _seconds_until(deadline)}
         if region := self._params.get("region"):
@@ -326,7 +360,15 @@ class DaytonaSandbox(SandboxBase):
     def _own(self, sandbox_id: str) -> None:
         self._request = None
         self._sandbox_id = sandbox_id
-        atexit.register(self._atexit_close)
+        # Capture the endpoint and credentials used by the actual client, not
+        # the process environment at construction or interpreter shutdown.
+        assert self._client is not None
+        if isinstance(self._client, SelfHostedClient):
+            url, key = self._client.api_url + "/sandbox", self._client.api_key
+        else:
+            v2 = self._client.v2
+            url, key = v2._api_url + "/sandboxes", v2._api_key
+        atexit.register(self._atexit_close, url, self._api_key or key)
 
     async def _delete(self) -> bool:
         """Delete the sandbox this object owns, ready or not. Returns whether none is left."""
@@ -340,7 +382,11 @@ class DaytonaSandbox(SandboxBase):
         if self._sandbox_id is not None:
             assert self._client is not None
             try:
-                await self._client.v2.delete(self._sandbox_id)
+                if isinstance(self._client, SelfHostedClient):
+                    assert self._sandbox is not None
+                    await self._sandbox.delete()
+                else:
+                    await self._client.v2.delete(self._sandbox_id)
             except DaytonaNotFoundError:
                 pass
             except Exception as e:
@@ -367,16 +413,14 @@ class DaytonaSandbox(SandboxBase):
                 logger.debug("Suppressed exception during client close: %s", e)
             self._client = None
 
-    def _atexit_close(self) -> None:
-        api_key = self._api_key or os.environ.get("DAYTONA_API_KEY")
+    def _atexit_close(self, delete_url: str, api_key: str | None) -> None:
         if self._sandbox_id is None or not api_key:
             return
         # The SDK refuses requests while the interpreter shuts down, because the
         # threads they need have stopped. A blocking request needs none.
-        api_url = os.environ.get("DAYTONA_V2_API_URL") or DEFAULT_V2_API_URL
         try:
             httpx.delete(
-                f"{api_url.rstrip('/')}/sandboxes/{self._sandbox_id}",
+                f"{delete_url}/{self._sandbox_id}",
                 headers={"Authorization": f"Bearer {api_key.strip()}"},
                 timeout=10,
             ).raise_for_status()
@@ -385,7 +429,10 @@ class DaytonaSandbox(SandboxBase):
 
 
 def _seconds_until(deadline: float) -> int:
-    return max(1, math.ceil(deadline - time.monotonic()))
+    seconds = math.ceil(deadline - asyncio.get_running_loop().time())
+    if seconds <= 0:
+        raise DaytonaTimeoutError("Daytona sandbox creation timed out")
+    return seconds
 
 
 def _annotate(output: str, note: str) -> str:

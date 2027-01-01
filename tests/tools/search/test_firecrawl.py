@@ -18,6 +18,7 @@ pytest.importorskip("respx")
 
 import respx
 from ag2 import Context, MemoryStream, Variable
+from ag2.testing import Gate
 from ag2.tools import ToolResult
 from firecrawl.v2.utils.error_handler import FirecrawlError, PaymentRequiredError, UnauthorizedError
 from respx import MockRouter
@@ -29,7 +30,6 @@ from ag2_extension.tools.search.firecrawl import (
     FirecrawlSearchResponse,
     FirecrawlSearchResult,
 )
-from tests._gate import Gate
 from tests._helpers import run_module
 
 from ._helpers import functions, invoke

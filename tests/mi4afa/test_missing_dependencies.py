@@ -2,21 +2,21 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-import importlib
-import sys
+from pathlib import Path
 
 import pytest
 
-import ag2_extension
+from tests._helpers import run_module
 
 
-def test_torch_free_api_imports_and_probing_api_hints_install(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in [name for name in sys.modules if name.startswith("ag2_extension.mi4afa")]:
-        monkeypatch.delitem(sys.modules, name)
-    monkeypatch.setitem(sys.modules, "torch", None)
-    monkeypatch.setattr(ag2_extension, "mi4afa", None, raising=False)
+def test_torch_free_api_imports_and_probing_api_hints_install(tmp_path: Path) -> None:
+    # Simulate a missing torch only in the child, even when running with all extras.
+    (tmp_path / "torch.py").write_text("raise ModuleNotFoundError('No module named torch')\n", encoding="utf-8")
+    run_module(__name__, env={"PYTHONPATH": str(tmp_path)})
 
-    module = importlib.import_module("ag2_extension.mi4afa")
+
+if __name__ == "__main__":
+    import ag2_extension.mi4afa as module
 
     conversation = module.Conversation(question="q", ground_truth="a", history=(module.Turn("A", "x"),))
     assert module.PromptTemplate().chunks(conversation)[1] == "0 - A: x"

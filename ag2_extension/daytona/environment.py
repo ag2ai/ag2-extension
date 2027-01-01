@@ -2,12 +2,9 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Configure reusable Daytona v2 cloud sandboxes for AG2 tools."""
+"""Configure reusable Daytona Cloud or self-hosted sandboxes for AG2 tools."""
 
-import os
-import re
 import threading
-import warnings
 from collections.abc import AsyncGenerator, Hashable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -17,7 +14,9 @@ from ag2.annotations import Variable
 from ag2.tools.builtin._resolve import resolve_variable
 from daytona import DEFAULT_V2_API_URL, V0_API_URL, AsyncDaytona, DaytonaConfig
 from daytona.v2 import DISABLED, ImageBuilder, ImageNotFoundError, Resources
+from daytona.v2.daytona import _ambient
 
+from ._v0 import SelfHostedClient
 from .sandbox import DaytonaSandbox
 
 if TYPE_CHECKING:
@@ -48,16 +47,16 @@ class DaytonaEnvironment:
         shell = SandboxShellTool(env)
         code = SandboxCodeTool(env)
 
-    ``api_key``, ``target``, ``snapshot``, ``image`` and ``env_vars`` accept a
+    ``api_key``, ``api_url``, ``target``, ``snapshot``, ``image`` and ``env_vars`` accept a
     :class:`~ag2.annotations.Variable` for deferred resolution
     from ``context.variables`` — useful for per-tenant credentials or
     A/B-tested images. Variables are resolved on each :meth:`open` call.
 
     Sandboxes are **cached** by resolved parameters: opens with the same
-    resolved values reuse one cloud sandbox (state persists across tool
+    resolved values reuse one sandbox (state persists across tool
     calls); distinct values (e.g. per-tenant ``image=Variable(...)``) get
     distinct sandboxes. Cached sandboxes live until :meth:`aclose`, a
-    per-sandbox atexit fallback, or their ``lifetime``.
+    per-sandbox atexit fallback, or their v2 ``lifetime``.
     """
 
     def __init__(
@@ -78,26 +77,23 @@ class DaytonaEnvironment:
         """Configure the sandboxes this factory hands out.
 
         Args:
-            api_key: Daytona API key. Falls back to ``DAYTONA_API_KEY``. A key
-                made for Daytona v0 also works on v2.
-            api_url: Deprecated and ignored, because Daytona v2 has a single
-                endpoint. A custom URL, here or in ``DAYTONA_API_URL``, is an
-                error, because v2 runs only on Daytona Cloud.
+            api_key: API key for the selected server. Falls back to ``DAYTONA_API_KEY``.
+            api_url: Base URL of a self-hosted Daytona v0 API. Falls back to
+                ``DAYTONA_API_URL``. An unset URL or either standard Daytona
+                Cloud URL selects v2, which respects ``DAYTONA_V2_API_URL``.
             target: Daytona region, such as ``"us"`` or ``"eu"``. Falls back
                 to ``DAYTONA_TARGET``, then to your project's region.
-            snapshot: Name or ID of an image that was pulled, built or
-                captured on Daytona v2. Daytona copies v0 snapshots to v2 as
-                images, but a copied one cannot be started yet.
-            image: Registry reference to import, such as ``"python:3.12"``, or
-                a ``daytona.v2.ImageBuilder`` to build. Daytona reuses the
-                result until no sandbox has been created from it for 7 days.
+            snapshot: Snapshot name on self-hosted v0, or the name or ID of
+                an image pulled, built or captured on v2.
+            image: Registry reference such as ``"python:3.12"`` on either
+                backend, or a ``daytona.v2.ImageBuilder`` on v2.
             env_vars: Environment variables set in the sandbox.
-            resources: Size of the sandbox.
+            resources: Size of the sandbox. On v0 only applies to ``image``.
             timeout: Default per-command timeout in seconds.
             create_timeout: Seconds a new sandbox has to start, including its
                 image and its wait for free capacity. A sandbox that does not
                 start in time is deleted.
-            lifetime: Seconds after which Daytona deletes the sandbox, in use
+            lifetime: On v2, seconds after which Daytona deletes the sandbox, in use
                 or not. The next call reports that it is gone, and the call
                 after that starts a new one. It is the backstop if client
                 cleanup never runs. Daytona allows at most a day, unless your
@@ -107,7 +103,7 @@ class DaytonaEnvironment:
 
         Raises:
             ValueError: If both ``snapshot`` and ``image`` are given, a number
-                of seconds is less than 1, or the API URL is not Daytona Cloud.
+                of seconds is less than 1, or a v2 image builder is used on v0.
         """
         if (
             snapshot is not None
@@ -119,14 +115,6 @@ class DaytonaEnvironment:
         for name, seconds in (("timeout", timeout), ("create_timeout", create_timeout), ("lifetime", lifetime)):
             if seconds < 1:
                 raise ValueError(f"`{name}` must be >= 1 second.")
-        if not isinstance(api_url, Variable):
-            _require_daytona_cloud(api_url)
-        if api_url is not None:
-            warnings.warn(
-                "`api_url` is ignored, because Daytona v2 has a single endpoint. A later release will remove it.",
-                DeprecationWarning,
-                stacklevel=2,
-            )
 
         self._api_key = api_key
         self._api_url = api_url
@@ -170,17 +158,18 @@ class DaytonaEnvironment:
             )
         if snapshot is not None and image is not None:
             raise ValueError("Specify either `snapshot` or `image`, not both.")
-        _require_daytona_cloud(api_url)
-        # The 0.x SDK read this variable; the 2.x SDK does not.
-        target = target or os.environ.get("DAYTONA_TARGET")
-        if snapshot is not None:
-            # How Daytona renames a v0 snapshot such as `team/app:1.0` for v2.
-            snapshot = re.sub(r"[^A-Za-z0-9._-]", "-", snapshot)
+        self_hosted_url = _self_hosted_url(api_url)
+        if self_hosted_url and isinstance(image, ImageBuilder):
+            raise ValueError("`ImageBuilder` requires Daytona v2. Use a registry reference or snapshot on v0.")
+        # Keep the v0 region setting for callers moving to v2.
+        target = target or _ambient("DAYTONA_TARGET")
 
         assert isinstance(env_vars, dict)
 
         key: Hashable = (
             api_key,
+            self_hosted_url,
+            None if self_hosted_url else (_ambient("DAYTONA_V2_API_URL") or DEFAULT_V2_API_URL).rstrip("/"),
             target,
             snapshot,
             repr(image),
@@ -194,9 +183,14 @@ class DaytonaEnvironment:
             if sandbox is None or sandbox.closed:
                 # Build the client only on a cache miss — a cache hit
                 # reuses the existing sandbox and its client untouched.
-                sandbox = DaytonaSandbox(
-                    client=AsyncDaytona(DaytonaConfig(api_key=api_key)),
-                    params={
+                client: AsyncDaytona | SelfHostedClient
+                if self_hosted_url:
+                    client = SelfHostedClient(api_url=self_hosted_url, api_key=api_key, target=target)
+                    params = {"env": env_vars, "snapshot": snapshot, "resources": self._resources}
+                else:
+                    client = AsyncDaytona(DaytonaConfig(api_key=api_key))
+                    image = ImageBuilder.from_registry(image) if isinstance(image, str) else image or snapshot
+                    params = {
                         "env": env_vars,
                         "resources": _sdk_resources(self._resources),
                         "region": target,
@@ -206,8 +200,11 @@ class DaytonaEnvironment:
                             "on_timeout": "delete",
                             "idle_expiry_seconds": DISABLED,
                         },
-                    },
-                    image=ImageBuilder.from_registry(image) if isinstance(image, str) else image or snapshot,
+                    }
+                sandbox = DaytonaSandbox(
+                    client=client,
+                    params=params,
+                    image=image,
                     timeout=self._timeout,
                     create_timeout=self._create_timeout,
                     workdir=self._workdir,
@@ -253,14 +250,10 @@ class DaytonaEnvironment:
         return self
 
 
-def _require_daytona_cloud(api_url: str | None) -> None:
-    """Refuse another Daytona server, whose key must not go to Daytona Cloud."""
-    url = api_url if api_url is not None else os.environ.get("DAYTONA_API_URL", "")
-    if url.strip().rstrip("/") not in ("", V0_API_URL, DEFAULT_V2_API_URL):
-        raise ValueError(
-            f"Daytona v2 runs only on Daytona Cloud, not on {url!r}. To keep using this URL, "
-            'stay on Daytona v0: pip install "ag2-extension[daytona]==0.1.0"'
-        )
+def _self_hosted_url(api_url: str | None) -> str | None:
+    url = api_url if api_url is not None else _ambient("DAYTONA_API_URL")
+    url = (url or "").strip().rstrip("/")
+    return None if url in ("", V0_API_URL, DEFAULT_V2_API_URL) else url
 
 
 def _sdk_resources(resources: DaytonaResources | None) -> Resources | None:

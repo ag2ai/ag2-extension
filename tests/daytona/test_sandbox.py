@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import asyncio
-import os
 from collections.abc import AsyncGenerator
 from copy import deepcopy
 from pathlib import PurePosixPath
@@ -11,37 +10,32 @@ from pathlib import PurePosixPath
 import pytest
 import pytest_asyncio
 
-from tests.daytona import sdk_env
-
-if not sdk_env().items() <= os.environ.items():
-    raise RuntimeError("Run Daytona cases via test_daytona_sdk.py")
 pytest.importorskip("daytona")
 
 from ag2 import Variable
+from ag2.testing import Gate
 from ag2.tools.sandbox import ExecResult
 from daytona import AsyncDaytona, DaytonaConfig, DaytonaError
-from daytona.v2 import LimitExceededError, QueueTimeoutError, SandboxTerminalStateError
+from daytona.v2 import ClientClosedError, LimitExceededError, QueueTimeoutError, SandboxTerminalStateError
 from dirty_equals import IsPartialDict
 
 from ag2_extension.daytona.sandbox import DaytonaSandbox
-from tests._gate import Gate
 from tests.daytona._helpers import DaytonaApi
-from tests.daytona._helpers import api as api
 
 
 @pytest_asyncio.fixture
 async def client(api: DaytonaApi) -> AsyncGenerator[AsyncDaytona]:
-    client = AsyncDaytona(DaytonaConfig(api_key="test"))
-    async with client:
+    async with AsyncDaytona(DaytonaConfig(api_key="test")) as client:
         yield client
 
 
 @pytest_asyncio.fixture
-async def sandbox(client: AsyncDaytona) -> AsyncGenerator[DaytonaSandbox]:
+async def sandbox(client: AsyncDaytona, api: DaytonaApi) -> AsyncGenerator[DaytonaSandbox]:
     sandbox = DaytonaSandbox(client=client, params={}, workdir="/srv", timeout=17, create_timeout=1)
     try:
         yield sandbox
     finally:
+        api.delete_status = 202
         await sandbox.aclose()
 
 
@@ -50,6 +44,11 @@ class TestConstruction:
     def test_invalid_seconds_rejected(self, client: AsyncDaytona, name: str) -> None:
         with pytest.raises(ValueError, match=f"`{name}`"):
             DaytonaSandbox(client=client, params={}, **{name: 0})  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("name", ["image", "create_timeout_seconds", "idempotency_key", "wait_seconds"])
+    def test_reserved_create_params_rejected(self, client: AsyncDaytona, name: str) -> None:
+        with pytest.raises(ValueError, match=name):
+            DaytonaSandbox(client=client, params={name: 1})
 
     def test_variable_rejected(self, client: AsyncDaytona) -> None:
         with pytest.raises(TypeError, match="image must be a concrete value; got Variable"):
@@ -160,8 +159,9 @@ class TestFileIO:
 class TestLifecycle:
     @pytest.mark.parametrize("delete_status", [202, 404])
     async def test_context_exit_releases_the_sandbox_and_client(
-        self, sandbox: DaytonaSandbox, api: DaytonaApi, delete_status: int
+        self, sandbox: DaytonaSandbox, client: AsyncDaytona, api: DaytonaApi, delete_status: int
     ) -> None:
+        v2 = client.v2
         api.delete_status = delete_status
         async with sandbox as opened:
             assert opened is sandbox and not sandbox.closed
@@ -175,9 +175,8 @@ class TestLifecycle:
         with pytest.raises(RuntimeError, match="DaytonaSandbox has been closed"):
             await sandbox.exec(["ls"])
         assert api.deletes == ["sbx_1"]
-        # Observe the SDK's keep-alive connection closing before fixture teardown.
-        _, pending = await asyncio.wait(api.connections, timeout=3)
-        assert not pending
+        with pytest.raises(ClientClosedError):
+            await v2.get("sbx_1")
 
     async def test_concurrent_first_commands_share_one_creation(self, sandbox: DaytonaSandbox, api: DaytonaApi) -> None:
         api.create_gate = Gate()
@@ -215,10 +214,7 @@ class TestFailedCreation:
         assert await sandbox.exec(["ls"]) == ExecResult(output="ok", exit_code=0)
         assert len(set(api.keys)) == 2
 
-    async def test_sandbox_still_queued_is_deleted(
-        self, sandbox: DaytonaSandbox, api: DaytonaApi, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr("ag2_extension.daytona.sandbox._GRACE", 0)
+    async def test_sandbox_still_queued_is_deleted(self, sandbox: DaytonaSandbox, api: DaytonaApi) -> None:
         api.sandbox_status = api.settled_status = "queued"
         with pytest.raises(DaytonaError, match="queued|time"):
             await sandbox.exec(["ls"])
@@ -276,4 +272,3 @@ class TestFailedCreation:
             await sandbox.exec(["ls"])
         assert len(api.creates) == 1
         assert sandbox.sandbox_id == "sbx_1"
-        api.delete_status = 202

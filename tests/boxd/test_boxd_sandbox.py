@@ -13,12 +13,12 @@ from unittest.mock import AsyncMock, call
 
 import pytest
 from ag2.annotations import Variable
+from ag2.testing import Gate
 from ag2.tools.sandbox import ExecResult
 from boxd import APIConnectionError, BoxdError, NotFoundError
 from boxd import ExecResult as BoxdExecResult
 
 from ag2_extension.boxd.sandbox import BoxdSandbox
-from tests._gate import Gate
 from tests.boxd._helpers import create_machine_after_release
 
 

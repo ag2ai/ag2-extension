@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from ag2 import Agent
 from ag2.events import ToolCallEvent, ToolErrorEvent
+from ag2.middleware import BaseMiddleware
 from ag2.testing import TestConfig
 from ag2.utils import AGENT_CONTEXT_DEPENDENCY_KEY
 
@@ -53,8 +54,6 @@ class TestFactoryPattern:
         event = MagicMock()
 
         per_turn = mw(event, ctx)
-
-        from ag2.middleware import BaseMiddleware
 
         assert isinstance(per_turn, BaseMiddleware)
 

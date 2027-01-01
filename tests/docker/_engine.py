@@ -12,7 +12,7 @@ from http import HTTPStatus
 from http.client import parse_headers
 from urllib.parse import parse_qs, urlsplit
 
-from tests._gate import Gate
+from ag2.testing import Gate
 
 
 def _frame(stream: int, data: bytes) -> bytes:

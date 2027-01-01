@@ -2,23 +2,20 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-import asyncio
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
-import pytest
-import pytest_asyncio
+from ag2.testing import Gate
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-
-from tests._gate import Gate
 
 CREATED_AT = "2026-12-31T12:00:00Z"
 
 
 @dataclass
 class DaytonaApi:
-    """Loopback control plane, state stream and toolbox for the real async SDK.
+    """Loopback control plane and toolbox for the real async SDK.
 
     The SDK checks every response against the v2 API contract, so a payload that
     drifts from it fails the tests.
@@ -30,10 +27,11 @@ class DaytonaApi:
     creates: list[dict[str, object]] = field(default_factory=list)
     keys: list[str] = field(default_factory=list)
     deletes: list[str] = field(default_factory=list)
-    connections: list[asyncio.Task[None]] = field(default_factory=list)
+    expired: set[str] = field(default_factory=set)
     commands: list[dict[str, object]] = field(default_factory=list)
     uploads: list[tuple[str, bytes]] = field(default_factory=list)
     removals: list[dict[str, str]] = field(default_factory=list)
+    build_gate: Gate | None = None
     create_gate: Gate | None = None
     delete_gate: Gate | None = None
     exec_gate: Gate | None = None
@@ -57,10 +55,10 @@ class DaytonaApi:
         app.router.add_post("/images", self.build)
         app.router.add_get("/images/{id}", self.image)
         app.router.add_post("/sandboxes", self.create)
+        # No events ticket route: the SDK falls back to HTTP instead of opening a cloud WebSocket.
+        app.router.add_get("/sandboxes/batch-wait", self.batch_wait)
         app.router.add_get("/sandboxes/{id}", self.read)
         app.router.add_delete("/sandboxes/{id}", self.delete)
-        app.router.add_post("/events/{region}/ticket", self.ticket)
-        app.router.add_get("/events/{region}", self.events)
         app.router.add_post("/toolbox/{id}/processes", self.execute)
         app.router.add_post("/toolbox/{id}/files/upload", self.upload)
         app.router.add_delete("/toolbox/{id}/files", self.remove)
@@ -68,6 +66,8 @@ class DaytonaApi:
 
     async def build(self, request: web.Request) -> web.Response:
         self.images.append(await request.json())
+        if self.build_gate:
+            await self.build_gate.pause()
         return web.json_response({"id": "img_1", "status": self.image_status}, status=202)
 
     async def image(self, request: web.Request) -> web.Response:
@@ -118,13 +118,18 @@ class DaytonaApi:
         )
 
     def status(self, sandbox_id: str) -> str:
-        return "deleted" if sandbox_id in self.deletes and self.delete_status == 202 else self.settled_status
+        return "deleted" if sandbox_id in self.expired else self.settled_status
 
     async def read(self, request: web.Request) -> web.Response:
         if self.read_status != 200:
             return self.refuse("cannot read", self.read_status)
-        sandbox_id = request.match_info["id"]
-        return web.json_response({
+        return web.json_response(self.details(request.match_info["id"]))
+
+    async def batch_wait(self, request: web.Request) -> web.Response:
+        return web.json_response({"sandboxes": [self.details(i) for i in request.query["ids"].split(",")]})
+
+    def details(self, sandbox_id: str) -> dict[str, object]:
+        return {
             "id": sandbox_id,
             "name": sandbox_id,
             "class": "linux",
@@ -149,38 +154,19 @@ class DaytonaApi:
             "updated_at": CREATED_AT,
             "toolbox_proxy_url": f"{self.url}/toolbox",
             "version": 3,
-        })
+        }
 
     async def delete(self, request: web.Request) -> web.Response:
         if request.headers.get("Authorization") != self.credentials[-1]:
             return self.refuse("unauthorized", 401)
         sandbox_id = request.match_info["id"]
         self.deletes.append(sandbox_id)
-        assert request.task is not None
-        self.connections.append(request.task)
         if self.delete_gate:
             await self.delete_gate.pause()
         if self.delete_status != 202:
             return self.refuse("cannot delete", self.delete_status)
+        self.expired.add(sandbox_id)
         return web.json_response({"id": sandbox_id, "status": "deleting"}, status=202)
-
-    async def ticket(self, request: web.Request) -> web.Response:
-        return web.json_response({"ticket": "one-time", "expires_in_ms": 30000, "subprotocol": "daytona.events.v1"})
-
-    async def events(self, request: web.Request) -> web.WebSocketResponse:
-        stream = web.WebSocketResponse(protocols=("daytona.events.v1",))
-        await stream.prepare(request)
-        async for message in stream:
-            frame = message.json()
-            for item in frame["ids"] if frame["type"] == "subscribe" else ():
-                await stream.send_json({
-                    "type": "snapshot",
-                    "id": item["id"],
-                    "status": self.status(item["id"]),
-                    "version": 3,
-                    "error": self.error,
-                })
-        return stream
 
     async def execute(self, request: web.Request) -> web.Response:
         self.commands.append(await request.json())
@@ -219,6 +205,8 @@ class DaytonaApi:
         return web.Response()
 
     async def remove(self, request: web.Request) -> web.Response:
+        if self.status(request.match_info["id"]) == "deleted":
+            return self.refuse("unknown sandbox", 404)
         self.removals.append(dict(request.query))
         if self.remove_status != 204:
             return self.refuse("cannot remove", self.remove_status)
@@ -229,15 +217,59 @@ class DaytonaApi:
         return web.json_response({"message": message, "source": "DAYTONA_API", **code}, status=status)
 
 
-@pytest_asyncio.fixture
-async def api(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[DaytonaApi]:
-    daytona = DaytonaApi()
-    async with TestServer(daytona.app(), host="127.0.0.1") as server:
-        daytona.url = str(server.make_url("")).rstrip("/")
-        monkeypatch.setenv("DAYTONA_V2_API_URL", daytona.url)
-        try:
-            yield daytona
-        finally:
-            for gate in (daytona.create_gate, daytona.delete_gate, daytona.exec_gate):
-                if gate:
-                    gate.release()
+@asynccontextmanager
+async def self_hosted() -> AsyncGenerator[DaytonaApi]:
+    """The v0 control plane and toolbox use different routes and wire formats from v2."""
+    server = DaytonaApi(create_status=200, remove_status=200)
+
+    def sandbox(state: str) -> web.Response:
+        return web.json_response({
+            "id": "sb-1",
+            "name": "sb-1",
+            "organizationId": "test-org",
+            "user": "test-user",
+            "env": {},
+            "labels": {},
+            "public": False,
+            "networkBlockAll": True,
+            "kvm": False,
+            "target": "local",
+            "cpu": 1,
+            "gpu": 0,
+            "memory": 2,
+            "disk": 8,
+            "state": state,
+            "toolboxProxyUrl": f"{server.url}/toolbox",
+        })
+
+    async def create(request: web.Request) -> web.Response:
+        server.credentials.append(request.headers["Authorization"])
+        server.creates.append(await request.json())
+        if server.create_status != 200:
+            return web.json_response({"message": "creation denied"}, status=server.create_status)
+        return sandbox("started")
+
+    async def delete(request: web.Request) -> web.Response:
+        server.deletes.append(request.match_info["id"])
+        return sandbox("destroyed")
+
+    async def execute(request: web.Request) -> web.Response:
+        server.commands.append(await request.json())
+        return web.json_response({"result": "self-hosted", "exitCode": 0})
+
+    async def upload(request: web.Request) -> web.Response:
+        form = await request.post()
+        path, file = form["files[0].path"], form["files[0].file"]
+        assert isinstance(path, str) and isinstance(file, web.FileField)
+        server.uploads.append((path, file.file.read()))
+        return web.Response()
+
+    app = web.Application()
+    app.router.add_post("/api/sandbox", create)
+    app.router.add_delete("/api/sandbox/{id}", delete)
+    app.router.add_post("/api/toolbox/{id}/process/execute", execute)
+    app.router.add_post("/api/toolbox/{id}/files/bulk-upload", upload)
+    app.router.add_delete("/api/toolbox/{id}/files", server.remove)
+    async with TestServer(app, host="127.0.0.1") as http:
+        server.url = str(http.make_url("/api"))
+        yield server

@@ -40,7 +40,7 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, search th
 | --- | --- | --- |
 | [Monty](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/monty) | Run Python locally in a sandbox without a cloud account. | `monty` |
 | [boxd](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/boxd) | Run commands on a reusable machine and keep files between tool calls. | `boxd` |
-| [Daytona](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/daytona) | Run code and commands in a [Daytona v2](#daytona-v2) cloud sandbox created from an image. | `daytona` |
+| [Daytona](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/daytona) | Run code and commands in a [Daytona](#daytona) sandbox on Cloud v2 or a self-hosted v0 server. | `daytona` |
 | [Docker](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/docker) | Run code and commands in a reusable container on a running Docker engine. | `docker` |
 | [E2B](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/e2b) | Run code and shell commands in a cloud sandbox built from an E2B template. | `e2b` |
 | [Tenki](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tenki) | Run commands in a cloud sandbox with configurable CPU, memory, and disk limits. | `tenki` |
@@ -67,7 +67,7 @@ Import these tools from [`ag2_extension.tools.search`](https://github.com/ag2ai/
 
 ### Installation
 
-Use **Python 3.11+**. Install [`ag2-extension`](https://pypi.org/project/ag2-extension/) with the Monty extra and a compatible version of AG2 (`>=1.4.4,<2`):
+Use **Python 3.11+**. Install [`ag2-extension`](https://pypi.org/project/ag2-extension/) with the Monty extra and a compatible version of AG2 (`>=1.4.5,<2`):
 
 ```sh
 python -m pip install "ag2-extension[monty]"
@@ -91,20 +91,36 @@ Replace `ag2.extensions` with `ag2_extension`. Keep the rest of the module path 
 +from ag2_extension.tools.search import ExaToolkit
 ```
 
-### Daytona v2
+### Daytona
 
-`ag2_extension.daytona` creates sandboxes on Daytona v2. The bundled `ag2.extensions.daytona` and `ag2-extension` 0.1.0 use Daytona v0. Your API key works on both, and the class names are the same. Check these arguments of `DaytonaEnvironment` when you move:
+`ag2-extension[daytona]` installs Daytona SDK 2.x with both API clients. `DaytonaEnvironment` uses Cloud v2 by default. Pass `api_url` to connect to a self-hosted v0 server.
+
+```python
+from ag2_extension.daytona import DaytonaEnvironment
+
+cloud = DaytonaEnvironment()  # The SDK reads DAYTONA_API_KEY.
+self_hosted = DaytonaEnvironment(
+    api_url="https://daytona.example.org/api",
+    api_key="<your-self-hosted-api-key>",
+)
+```
+
+You can pass `api_key` directly for either server. If you omit `api_url`, the extension checks `DAYTONA_API_URL` for a self-hosted server before selecting Cloud v2.
+
+On self-hosted v0, `snapshot` selects a native snapshot. Use a registry reference for `image`. As before, `resources` applies only to `image`, and the server controls sandbox lifetime.
+
+When moving from `ag2-extension` 0.1.0 to Cloud v2, check these arguments:
 
 | Argument | On Daytona v2 |
 | --- | --- |
-| `api_url` | Not needed. Daytona v2 runs only on Daytona Cloud, so a custom URL is an error. To keep using one, install `ag2-extension[daytona]==0.1.0`. |
-| `snapshot` | Name of an image that was pulled, built or captured on Daytona v2. Daytona copies v0 snapshots to v2 as images, but a copied one cannot be started yet. Pass the image it was made from as `image` instead, or stay on 0.1.0. |
+| `api_url` | Omit for Cloud v2. Both standard Cloud URLs also select v2. Set `DAYTONA_V2_API_URL` for a regional or test v2 endpoint. |
+| `snapshot` | Exact name or ID of an image pulled, built or captured on Daytona v2. Names are not rewritten. Daytona copies v0 snapshots to v2 as images, but a copied one cannot be started yet. Pass the image it was made from as `image` instead. |
 | `image` | A registry reference, as before. Replace `daytona.Image` with `daytona.v2.ImageBuilder`. |
 | `resources` | Same units. It now also applies when you don't set `image`. |
 | `lifetime` | New. Daytona v2 deletes every sandbox after a set time, even one in use. The default is a day. |
 | `create_timeout` | New. Seconds a sandbox has to start, including its image and the wait for free capacity. The default is 300. |
 
-Daytona's default image has Python and Bash but no Node.js. To run JavaScript, use an image such as `node:22`. Commands start in the image's working directory, which is `/root` in the default image. Set `DAYTONA_API_KEY` in the environment, because the v2 SDK does not read `.env` files.
+Daytona's default image has Python and Bash but no Node.js. To run JavaScript, use an image such as `node:22`. Commands start in the image's working directory, which is `/root` in the default image. The v2 SDK reads environment variables from the running process, not from `.env` files.
 
 ### Run Python locally
 
@@ -132,7 +148,7 @@ asyncio.run(main())
 For this example, install the OpenAI adapter and set `OPENAI_API_KEY` in your environment. The [AG2 quick start](https://docs.ag2.ai/docs/user-guide/quick-start/) covers model setup.
 
 ```sh
-python -m pip install "ag2[openai]>=1.4.4,<2"
+python -m pip install "ag2[openai]>=1.4.5,<2"
 ```
 
 ```python
@@ -162,7 +178,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-Monty starts a fresh Python session for each call. To share state across successful calls in the same agent turn, use `MontyEnvironment(scope="turn")`. This requires [AG2 turn state support](https://github.com/ag2ai/ag2/pull/3884), which AG2 1.4.4 does not provide.
+Monty starts a fresh Python session for each call. To share state across successful calls in the same agent turn, use `MontyEnvironment(scope="turn")`.
 
 If your AG2 version includes [`CodeModeTool`](https://github.com/ag2ai/ag2/blob/6346fada8fead39e76f310752ae200e0415337e6/website/docs/user-guide/tools/code_execution.mdx#call-host-functions-from-python), Monty programs can call the host functions you select. Use the default `scope="call"` for Code Mode.
 
