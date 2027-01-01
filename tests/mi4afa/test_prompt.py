@@ -9,7 +9,7 @@ import pytest
 pytest.importorskip("transformers")
 pytest.importorskip("jinja2")
 
-from ag2_extensions.mi4afa import Conversation, PromptTemplate, Turn, TurnPositionError, build_prompt
+from ag2_extension.mi4afa import Conversation, PromptTemplate, Turn, TurnPositionError, build_prompt
 
 from .conftest import TRIMMING_TEMPLATE, build_tokenizer, make_conversation
 

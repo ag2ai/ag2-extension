@@ -17,7 +17,7 @@ from ag2.events.input_events import DataInput, TextInput
 from ag2.events.tool_events import ToolResult
 from ag2.testing import TestConfig, TrackingConfig
 
-from ag2_extensions.tealtiger import GovernanceMode, GovernancePolicy, OutputAction, TealTigerMiddleware
+from ag2_extension.tealtiger import GovernanceMode, GovernancePolicy, OutputAction, TealTigerMiddleware
 
 SSN = "123-45-6789"
 AWS_KEY = "AKIA1234567890ABCDEF"

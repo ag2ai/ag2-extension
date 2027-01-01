@@ -3,16 +3,25 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
-from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
-from ag2 import Agent, Context
-from ag2.events import ToolCallEvent, ToolResult, ToolResultEvent, ToolResultsEvent
+from ag2 import Agent
+from ag2.events import ModelRequest, TextInput, ToolCallEvent, ToolResultsEvent
 from ag2.testing import TestConfig, TrackingConfig
-from ag2.tools.final import FunctionDefinition, FunctionToolSchema
-from ag2.tools.tool import Tool
+from ag2.tools.final import FunctionToolSchema
+
+from tests._helpers import assert_tool_round
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from ag2 import Context
+    from ag2.events import ToolResult
+    from ag2.tools.final import FunctionDefinition
+    from ag2.tools.tool import Tool
 
 
-async def functions(tool: Tool, context: Context) -> list[FunctionDefinition]:
+async def functions(tool: "Tool", context: "Context") -> list["FunctionDefinition"]:
     definitions = []
     for schema in await tool.schemas(context):
         assert isinstance(schema, FunctionToolSchema)
@@ -21,23 +30,21 @@ async def functions(tool: Tool, context: Context) -> list[FunctionDefinition]:
 
 
 async def invoke(
-    tool: Tool,
+    tool: "Tool",
     name: str,
-    arguments: Mapping[str, object],
+    arguments: "Mapping[str, object]",
     *,
-    variables: Mapping[str, object] | None = None,
-    call_id: str = "call-1",
-) -> ToolResult:
+    variables: "Mapping[str, object] | None" = None,
+) -> "ToolResult":
     """Return the successful tool result as received by the model on the second turn."""
-    call = ToolCallEvent(name=name, arguments=json.dumps(arguments), id=call_id)
+    call = ToolCallEvent(name=name, arguments=json.dumps(arguments), id="call-1")
     config = TrackingConfig(TestConfig(call, "done"))
     await Agent("loom", config=config, tools=[tool]).ask("search", variables=variables)
 
-    _, follow_up = config.calls
+    first, follow_up = config.calls
+    assert first.messages == (ModelRequest([TextInput("search")]),)
     results = follow_up.messages[-1]
     assert isinstance(results, ToolResultsEvent)
     [event] = results.results
-    assert type(event) is ToolResultEvent
-    assert (event.parent_id, event.name) == (call_id, name)
-    assert not event.result.final
+    assert_tool_round(first, follow_up, call, event.result)
     return event.result

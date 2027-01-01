@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from ag2_extensions.mi4afa import Conversation, Turn
+from ag2_extension.mi4afa import Conversation, Turn
 
 with suppress(ImportError):
     import tokenizers
@@ -61,7 +61,9 @@ def build_tokenizer(chat_template: str = CHATML_TEMPLATE) -> Any:
     return tokenizer
 
 
-def build_model(vocab_size: int, *, layers: int = 2, seed: int = 0, max_position_embeddings: int = 4096) -> Any:
+def build_model(
+    vocab_size: int, *, layers: int = 2, seed: int = 0, max_position_embeddings: int = 4096, name_or_path: str = ""
+) -> Any:
     torch.manual_seed(seed)
     config = transformers.LlamaConfig(
         vocab_size=vocab_size,
@@ -72,6 +74,7 @@ def build_model(vocab_size: int, *, layers: int = 2, seed: int = 0, max_position
         num_key_value_heads=2,
         max_position_embeddings=max_position_embeddings,
     )
+    config.name_or_path = name_or_path
     return transformers.LlamaForCausalLM(config).eval()
 
 
