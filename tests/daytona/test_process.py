@@ -34,22 +34,38 @@ def _only_local_daytona(event: str, args: tuple[object, ...]) -> None:
 
 async def test_explicit_url_overrides_daytona_api_url() -> None:
     async with self_hosted() as default, self_hosted() as override:
-        await asyncio.to_thread(
-            run_module, __name__, "self-hosted", override.url, env={**_sdk_env(), "DAYTONA_API_URL": default.url}
+        stderr = await asyncio.to_thread(
+            run_module,
+            __name__,
+            "self-hosted",
+            override.url,
+            env={
+                **_sdk_env(),
+                "DAYTONA_API_URL": default.url,
+                "DAYTONA_API_KEY": "default-key",
+                "DAYTONA_TARGET": "us",
+            },
         )
+    assert "Unclosed client session" not in stderr
+    assert "Unclosed connector" not in stderr
     assert default.credentials == ["Bearer default-key"]
     assert override.credentials == ["Bearer override-key"]
+    assert default.creates == [IsPartialDict({"target": "us"})]
+    assert override.creates == [IsPartialDict({"target": "eu"})]
     assert default.deletes == override.deletes == ["sb-1"]
 
 
 async def _open_both_servers(url: str) -> None:
+    default = DaytonaEnvironment()
     async with (
-        DaytonaEnvironment(api_key="default-key") as default,
-        DaytonaEnvironment(api_key="override-key", api_url=url) as override,
+        DaytonaEnvironment(api_key="override-key", api_url=url, target="eu") as override,
         default.open(),
         override.open(),
     ):
         pass
+    # Leave the default sandbox to atexit, with its original endpoint and key.
+    os.environ["DAYTONA_API_URL"] = url
+    os.environ.pop("DAYTONA_API_KEY")
 
 
 async def test_exit_deletes_a_sandbox_left_open(api: DaytonaApi) -> None:

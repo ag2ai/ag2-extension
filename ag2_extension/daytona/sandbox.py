@@ -12,12 +12,12 @@ import math
 import shlex
 import uuid
 from collections.abc import Callable, Coroutine
-from contextlib import suppress
+from contextlib import closing, suppress
 from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import quote
 
-import httpx
 from ag2.annotations import Variable
 from ag2.tools.sandbox import ExecResult, SandboxBase
 from daytona import (
@@ -36,6 +36,7 @@ from daytona.v2 import (
     SandboxCreateRequestTimeoutError,
     SandboxTerminalStateError,
 )
+from daytona.v2._transport import SyncTransport
 
 from ._v0 import SelfHostedClient
 
@@ -57,10 +58,10 @@ class DaytonaSandbox(SandboxBase):
 
     Lifecycle: the sandbox is created on ``__aenter__`` and torn down
     on ``__aexit__`` / :meth:`aclose`. Lazy creation on first call is
-    retained as a safety net. On v2, a create that fails, runs out of time or is
-    cancelled also deletes the sandbox it may have left behind, and a delete
-    that fails is retried by the next create, :meth:`aclose` and at exit. The
-    ``lifecycle_policy`` in ``params`` is the server-side backstop.
+    retained as a safety net. A failed, timed-out or cancelled create deletes
+    the sandbox once its ID is known. A failed delete is retried by the next
+    create, :meth:`aclose` and at exit. Only v2 can recover a lost create
+    response by replaying the request and use ``lifecycle_policy`` as a backstop.
 
     Use one instance from one event loop: the SDK's client is bound to it.
 
@@ -295,8 +296,10 @@ class DaytonaSandbox(SandboxBase):
         assert self._client is not None
         if isinstance(self._client, SelfHostedClient):
             assert not isinstance(self._image, ImageBuilder)
-            hosted = await self._client.create(image=self._image, timeout=_seconds_until(deadline), **self._params)
-            self._own(hosted.id)
+            hosted = await self._client.create(
+                image=self._image, timeout=_seconds_until(deadline), on_created=self._own, **self._params
+            )
+            await hosted.wait_for_sandbox_start(timeout=_seconds_until(deadline))
             return hosted
         if self._request is None:
             image = self._image
@@ -383,8 +386,7 @@ class DaytonaSandbox(SandboxBase):
             assert self._client is not None
             try:
                 if isinstance(self._client, SelfHostedClient):
-                    assert self._sandbox is not None
-                    await self._sandbox.delete()
+                    await self._client.delete(self._sandbox_id)
                 else:
                     await self._client.v2.delete(self._sandbox_id)
             except DaytonaNotFoundError:
@@ -414,18 +416,19 @@ class DaytonaSandbox(SandboxBase):
             self._client = None
 
     def _atexit_close(self, delete_url: str, api_key: str | None) -> None:
-        if self._sandbox_id is None or not api_key:
+        if self._sandbox_id is None:
             return
-        # The SDK refuses requests while the interpreter shuts down, because the
-        # threads they need have stopped. A blocking request needs none.
+        # The high-level v2 clients refuse requests during interpreter shutdown,
+        # including the synchronous facade. The SDK's blocking transport needs no threads.
         try:
-            httpx.delete(
-                f"{delete_url}/{self._sandbox_id}",
-                headers={"Authorization": f"Bearer {api_key.strip()}"},
-                timeout=10,
-            ).raise_for_status()
+            if api_key:
+                with closing(SyncTransport(delete_url, api_key.strip(), request_timeout=10)) as transport:
+                    transport.delete(f"/{quote(self._sandbox_id, safe='')}")
         except Exception as e:
             logger.debug("Suppressed exception during atexit sandbox cleanup: %s", e)
+        if isinstance(self._client, SelfHostedClient):
+            with suppress(Exception):
+                asyncio.run(self._client.close())
 
 
 def _seconds_until(deadline: float) -> int:

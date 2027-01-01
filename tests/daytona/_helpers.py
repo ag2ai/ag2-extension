@@ -27,12 +27,15 @@ class DaytonaApi:
     creates: list[dict[str, object]] = field(default_factory=list)
     keys: list[str] = field(default_factory=list)
     deletes: list[str] = field(default_factory=list)
+    reads: list[str] = field(default_factory=list)
+    sandbox_fields: dict[str, object] = field(default_factory=dict)
     expired: set[str] = field(default_factory=set)
     commands: list[dict[str, object]] = field(default_factory=list)
     uploads: list[tuple[str, bytes]] = field(default_factory=list)
     removals: list[dict[str, str]] = field(default_factory=list)
     build_gate: Gate | None = None
     create_gate: Gate | None = None
+    read_gate: Gate | None = None
     delete_gate: Gate | None = None
     exec_gate: Gate | None = None
     create_status: int = 202
@@ -217,59 +220,90 @@ class DaytonaApi:
         return web.json_response({"message": message, "source": "DAYTONA_API", **code}, status=status)
 
 
-@asynccontextmanager
-async def self_hosted() -> AsyncGenerator[DaytonaApi]:
+class _SelfHostedApi(DaytonaApi):
     """The v0 control plane and toolbox use different routes and wire formats from v2."""
-    server = DaytonaApi(create_status=200, remove_status=200)
 
-    def sandbox(state: str) -> web.Response:
+    def app(self) -> web.Application:
+        app = web.Application()
+        app.router.add_post("/api/sandbox", self.create)
+        app.router.add_get("/api/sandbox/{id}", self.read)
+        app.router.add_delete("/api/sandbox/{id}", self.delete)
+        app.router.add_post("/api/toolbox/{id}/process/execute", self.execute)
+        app.router.add_post("/api/toolbox/{id}/files/bulk-upload", self.upload)
+        app.router.add_delete("/api/toolbox/{id}/files", self.remove)
+        return app
+
+    def sandbox(self, sandbox_id: str, state: str) -> web.Response:
+        # The public v0.189.0 server omits kvm, even on single-sandbox responses.
         return web.json_response({
-            "id": "sb-1",
-            "name": "sb-1",
+            "id": sandbox_id,
+            "name": sandbox_id,
             "organizationId": "test-org",
             "user": "test-user",
             "env": {},
             "labels": {},
             "public": False,
             "networkBlockAll": True,
-            "kvm": False,
             "target": "local",
             "cpu": 1,
             "gpu": 0,
             "memory": 2,
             "disk": 8,
             "state": state,
-            "toolboxProxyUrl": f"{server.url}/toolbox",
+            "errorReason": self.error,
+            "toolboxProxyUrl": f"{self.url}/toolbox",
+            **self.sandbox_fields,
         })
 
-    async def create(request: web.Request) -> web.Response:
-        server.credentials.append(request.headers["Authorization"])
-        server.creates.append(await request.json())
-        if server.create_status != 200:
-            return web.json_response({"message": "creation denied"}, status=server.create_status)
-        return sandbox("started")
+    async def create(self, request: web.Request) -> web.Response:
+        self.credentials.append(request.headers["Authorization"])
+        self.creates.append(await request.json())
+        if self.create_status == 307:
+            raise web.HTTPTemporaryRedirect(location="/api/toolbox/sb-1/process/execute")
+        if self.create_status != 200:
+            return web.json_response({"message": "creation denied"}, status=self.create_status)
+        return self.sandbox(f"sb-{len(self.creates)}", self.sandbox_status)
 
-    async def delete(request: web.Request) -> web.Response:
-        server.deletes.append(request.match_info["id"])
-        return sandbox("destroyed")
+    async def read(self, request: web.Request) -> web.Response:
+        sandbox_id = request.match_info["id"]
+        self.reads.append(sandbox_id)
+        if self.read_gate:
+            await self.read_gate.pause()
+        if sandbox_id in self.expired:
+            return self.refuse("unknown sandbox", 404)
+        return self.sandbox(sandbox_id, self.settled_status)
 
-    async def execute(request: web.Request) -> web.Response:
-        server.commands.append(await request.json())
+    async def delete(self, request: web.Request) -> web.Response:
+        if request.headers.get("Authorization") != self.credentials[-1]:
+            return self.refuse("unauthorized", 401)
+        sandbox_id = request.match_info["id"]
+        self.deletes.append(sandbox_id)
+        if sandbox_id in self.expired:
+            return self.refuse("unknown sandbox", 404)
+        if self.delete_status not in (200, 204):
+            return self.refuse("cannot delete", self.delete_status)
+        self.expired.add(sandbox_id)
+        if self.delete_status == 204:
+            return web.Response(status=204)
+        return self.sandbox(sandbox_id, "destroyed")
+
+    async def execute(self, request: web.Request) -> web.Response:
+        self.commands.append(await request.json())
         return web.json_response({"result": "self-hosted", "exitCode": 0})
 
-    async def upload(request: web.Request) -> web.Response:
+    async def upload(self, request: web.Request) -> web.Response:
         form = await request.post()
         path, file = form["files[0].path"], form["files[0].file"]
         assert isinstance(path, str) and isinstance(file, web.FileField)
-        server.uploads.append((path, file.file.read()))
+        self.uploads.append((path, file.file.read()))
         return web.Response()
 
-    app = web.Application()
-    app.router.add_post("/api/sandbox", create)
-    app.router.add_delete("/api/sandbox/{id}", delete)
-    app.router.add_post("/api/toolbox/{id}/process/execute", execute)
-    app.router.add_post("/api/toolbox/{id}/files/bulk-upload", upload)
-    app.router.add_delete("/api/toolbox/{id}/files", server.remove)
-    async with TestServer(app, host="127.0.0.1") as http:
+
+@asynccontextmanager
+async def self_hosted() -> AsyncGenerator[DaytonaApi]:
+    server = _SelfHostedApi(
+        create_status=200, delete_status=200, remove_status=200, sandbox_status="creating", settled_status="started"
+    )
+    async with TestServer(server.app(), host="127.0.0.1") as http:
         server.url = str(http.make_url("/api"))
         yield server
