@@ -20,8 +20,6 @@ from ag2.tools.sandbox import InterpreterAdapter
 
 from ag2_extension.monty import MontyEnvironment, MontyMount
 
-pytest.importorskip("pydantic_monty")
-
 
 def _run_code(code: str) -> ToolCallEvent:
     return ToolCallEvent("run_code", arguments=json.dumps({"language": "python", "code": code}))

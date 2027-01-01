@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, call
 
+import pydantic_monty as monty
 import pytest
 from ag2 import Context, MemoryStream, Variable
 from ag2.context import ConversationContext
@@ -19,7 +20,6 @@ from pydantic import JsonValue
 
 from ag2_extension.monty import MontyEnvironment, MontyMount
 
-monty = pytest.importorskip("pydantic_monty")
 pytestmark = pytest.mark.asyncio
 
 LOOKUP = (FunctionDefinition("lookup"),)
