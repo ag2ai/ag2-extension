@@ -15,7 +15,7 @@ from ag2.eval.dataset.task import Task
 from ag2.eval.scorers import Attribution
 from ag2.events import ModelMessage, ModelResponse, ToolCallEvent, ToolResultEvent
 
-from ag2_extensions.mi4afa import (
+from ag2_extension.mi4afa import (
     ActivationExtractor,
     Conversation,
     ProbeAttributor,

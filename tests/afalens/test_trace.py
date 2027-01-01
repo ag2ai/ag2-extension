@@ -18,7 +18,7 @@ from ag2.events import (
     ToolResultEvent,
 )
 
-from ag2_extensions.afalens import conversation_from_trace
+from ag2_extension.afalens import conversation_from_trace
 
 
 def test_trace_conversion_requires_visibility_instead_of_guessing_concurrency() -> None:

@@ -4,7 +4,7 @@
 
 from types import SimpleNamespace
 
-from tests._gate import Gate
+from ag2.testing import Gate
 
 
 async def create_machine_after_release(gate: Gate, **kwargs: object) -> SimpleNamespace:

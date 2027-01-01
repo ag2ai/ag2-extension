@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from ag2.tools.tool import Tool
 
-from ag2_extensions.compaction_verifier import (
+from ag2_extension.compaction_verifier import (
     Action,
     Environment,
     ReplayEnvironment,

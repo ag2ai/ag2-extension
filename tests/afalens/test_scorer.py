@@ -11,7 +11,7 @@ from ag2.eval.dataset import Task
 from ag2.eval.scorers import Attribution
 from ag2.events import ModelMessage, ModelResponse
 
-from ag2_extensions.afalens import Conversation, afalens_failure_attribution
+from ag2_extension.afalens import Conversation, afalens_failure_attribution
 
 
 class RecordingAttributor:

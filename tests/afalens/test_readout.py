@@ -6,7 +6,7 @@ import math
 
 import pytest
 
-from ag2_extensions.afalens import Conversation, Event, localize
+from ag2_extension.afalens import Conversation, Event, localize
 
 
 def test_temporal_readout_distinguishes_introduction_from_later_propagation() -> None:

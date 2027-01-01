@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from ag2_extensions.afalens import Conversation, ErrorMode, Event, PromptTemplate
+from ag2_extension.afalens import Conversation, ErrorMode, Event, PromptTemplate
 
 
 @pytest.fixture

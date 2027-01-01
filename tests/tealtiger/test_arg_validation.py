@@ -24,8 +24,8 @@ from ag2 import Agent
 from ag2.events import ToolCallEvent
 from ag2.testing import TestConfig
 
-from ag2_extensions.tealtiger import GovernanceMode, GovernancePolicy, TealTigerMiddleware
-from ag2_extensions.tealtiger.types import ARG_CHECKS
+from ag2_extension.tealtiger import GovernanceMode, GovernancePolicy, TealTigerMiddleware
+from ag2_extension.tealtiger.types import ARG_CHECKS
 
 
 def _call(tool_name: str, **arguments: Any) -> ToolCallEvent:

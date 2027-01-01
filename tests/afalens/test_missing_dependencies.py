@@ -2,23 +2,24 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-import subprocess
 import sys
+
+import pytest
+
+from tests._helpers import run_module
 
 
 def test_lightweight_api_imports_without_torch_and_model_api_has_install_hint() -> None:
-    code = """
-import sys
-sys.modules["torch"] = None
-from ag2_extensions.afalens import Conversation, Event, AFALensAttributor, localize, afalens_failure_attribution
-c = Conversation.sequential("task", [Event("A", "x")])
-assert localize(c, [1], [0]).agent == "A"
-try:
-    AFALensAttributor()
-except ImportError as error:
-    assert 'pip install "torch>=2.5,<3" "transformers>=4.57,<6"' in str(error)
-else:
-    raise AssertionError("the model API must report its optional dependency")
-"""
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, encoding="utf-8", timeout=30)
-    assert result.returncode == 0, result.stderr
+    run_module(__name__)
+
+
+if __name__ == "__main__":
+    sys.modules["torch"] = None  # type: ignore[assignment]
+
+    from ag2_extension.afalens import AFALensAttributor, Conversation, Event, localize
+
+    conversation = Conversation.sequential("task", [Event("A", "x")])
+    assert localize(conversation, [1], [0]).agent == "A"
+    with pytest.raises(ImportError) as exc:
+        AFALensAttributor(None, None, ())
+    assert 'pip install "ag2-extension[afalens]"' in str(exc.value)

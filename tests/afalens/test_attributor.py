@@ -16,7 +16,7 @@ import torch
 from ag2.eval import InMemoryTraceSource, Suite, Trace, TraceRef, evaluate_traces
 from ag2.events import ModelMessage, ModelResponse
 
-from ag2_extensions.afalens import (
+from ag2_extension.afalens import (
     AFALensAttributor,
     Conversation,
     ErrorMode,
@@ -24,7 +24,7 @@ from ag2_extensions.afalens import (
     PromptTemplate,
     afalens_failure_attribution,
 )
-from ag2_extensions.afalens.classification import _rank_modes
+from ag2_extension.afalens.classification import _rank_modes
 
 from .conftest import make_model, make_tokenizer
 

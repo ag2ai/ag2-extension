@@ -22,14 +22,14 @@ import pytest
 from ag2.events import ToolCallEvent, ToolErrorEvent
 from ag2.utils import AGENT_CONTEXT_DEPENDENCY_KEY
 
-from ag2_extensions.tealtiger import (
+from ag2_extension.tealtiger import (
     INJECTION_PATTERNS,
     INJECTION_TECHNIQUES,
     GovernancePolicy,
     InjectionFinding,
     TealTigerMiddleware,
 )
-from ag2_extensions.tealtiger.middleware import _TealTigerPerTurn
+from ag2_extension.tealtiger.middleware import _TealTigerPerTurn
 
 
 def _make_context(agent_name: str = "assistant") -> MagicMock:

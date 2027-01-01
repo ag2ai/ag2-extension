@@ -12,11 +12,11 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 from ag2.annotations import Variable
+from ag2.testing import Gate
 from ag2.tools.sandbox import CodeAdapter, ExecResult, Sandbox
 from e2b import CommandExitException, InvalidArgumentException, NotFoundException, TimeoutException
 
-from ag2_extensions.e2b.sandbox import E2BSandbox
-from tests._gate import Gate
+from ag2_extension.e2b.sandbox import E2BSandbox
 
 
 def _fake_remote(*, stdout: str = "ok\n", stderr: str = "", exit_code: int = 0) -> Any:
@@ -37,7 +37,7 @@ def _fake_remote(*, stdout: str = "ok\n", stderr: str = "", exit_code: int = 0) 
 
 
 def _patch_create(remote: Any) -> Any:
-    return patch("ag2_extensions.e2b.sandbox.AsyncSandbox.create", AsyncMock(return_value=remote))
+    return patch("ag2_extension.e2b.sandbox.AsyncSandbox.create", AsyncMock(return_value=remote))
 
 
 def _slow_create(remote: Any) -> Any:
@@ -167,7 +167,7 @@ class TestKeepAlive:
     async def test_refreshes_once_half_the_lifetime_has_passed(self) -> None:
         remote = _fake_remote()
         clock = MagicMock(return_value=1000.0)
-        with _patch_create(remote), patch("ag2_extensions.e2b.sandbox.time.monotonic", clock):
+        with _patch_create(remote), patch("ag2_extension.e2b.sandbox.time.monotonic", clock):
             sandbox = E2BSandbox(sandbox_timeout=300)
             await sandbox.exec(["true"])
             clock.return_value = 1149.0
@@ -251,7 +251,7 @@ class TestLifecycle:
     async def test_concurrent_first_use_creates_one_sandbox(self) -> None:
         remote = _fake_remote()
         create = AsyncMock(side_effect=_slow_create(remote))
-        with patch("ag2_extensions.e2b.sandbox.AsyncSandbox.create", create):
+        with patch("ag2_extension.e2b.sandbox.AsyncSandbox.create", create):
             sandbox = E2BSandbox()
             await asyncio.gather(*(sandbox.exec(["true"]) for _ in range(5)))
         create.assert_awaited_once()
@@ -259,7 +259,7 @@ class TestLifecycle:
     async def test_setup_failure_kills_the_new_sandbox_and_disarms_atexit(self) -> None:
         remote = _fake_remote()
         remote.files.make_dir = AsyncMock(side_effect=RuntimeError("read-only"))
-        with _patch_create(remote), patch("ag2_extensions.e2b.sandbox.atexit") as exit_hooks:
+        with _patch_create(remote), patch("ag2_extension.e2b.sandbox.atexit") as exit_hooks:
             sandbox = E2BSandbox(workdir="/workspace")
             with pytest.raises(RuntimeError, match="read-only"):
                 await sandbox.__aenter__()
@@ -270,7 +270,7 @@ class TestLifecycle:
     async def test_failed_kill_is_not_raised_and_stays_retryable(self) -> None:
         remote = _fake_remote()
         remote.kill = AsyncMock(side_effect=RuntimeError("server unreachable"))
-        with _patch_create(remote), patch("ag2_extensions.e2b.sandbox.atexit") as exit_hooks:
+        with _patch_create(remote), patch("ag2_extension.e2b.sandbox.atexit") as exit_hooks:
             sandbox = E2BSandbox()
             await sandbox.__aenter__()
             await sandbox.aclose()
@@ -282,7 +282,7 @@ class TestLifecycle:
         assert remote.kill.await_count == 2
 
     async def test_successful_close_disarms_atexit(self) -> None:
-        with _patch_create(_fake_remote()), patch("ag2_extensions.e2b.sandbox.atexit") as exit_hooks:
+        with _patch_create(_fake_remote()), patch("ag2_extension.e2b.sandbox.atexit") as exit_hooks:
             sandbox = E2BSandbox()
             await sandbox.__aenter__()
             await sandbox.aclose()
@@ -293,8 +293,8 @@ class TestLifecycle:
         remote = _fake_remote()
         with (
             _patch_create(remote),
-            patch("ag2_extensions.e2b.sandbox.atexit") as exit_hooks,
-            patch("ag2_extensions.e2b.sandbox.SyncSandbox.kill") as sync_kill,
+            patch("ag2_extension.e2b.sandbox.atexit") as exit_hooks,
+            patch("ag2_extension.e2b.sandbox.SyncSandbox.kill") as sync_kill,
         ):
             options = {"api_key": "test", "domain": "e2b.example", "secure": True}  # pragma: allowlist secret
             await E2BSandbox(create_options=options).__aenter__()
@@ -369,7 +369,7 @@ class TestConcurrency:
     async def test_close_during_creation_kills_the_new_sandbox(self) -> None:
         remote = _fake_remote()
         gate, slow_create = _gated(remote)
-        with patch("ag2_extensions.e2b.sandbox.AsyncSandbox.create", AsyncMock(side_effect=slow_create)):
+        with patch("ag2_extension.e2b.sandbox.AsyncSandbox.create", AsyncMock(side_effect=slow_create)):
             sandbox = E2BSandbox()
             opening = asyncio.create_task(sandbox.__aenter__())
             await gate.wait_until_running()
@@ -395,7 +395,7 @@ class TestConcurrency:
         finished = asyncio.Event()
         failed.kill = AsyncMock(side_effect=_first_call_waits(gate, finished))
         create = AsyncMock(side_effect=[failed, fresh])
-        with patch("ag2_extensions.e2b.sandbox.AsyncSandbox.create", create):
+        with patch("ag2_extension.e2b.sandbox.AsyncSandbox.create", create):
             sandbox = E2BSandbox(workdir="/workspace")
             first = asyncio.create_task(sandbox.exec(["a"]))
             await gate.wait_until_running()
@@ -426,7 +426,7 @@ class TestFailureReporting:
         remote = _fake_remote()
         remote.files.make_dir = AsyncMock(side_effect=RuntimeError("read-only"))
         remote.kill = AsyncMock(side_effect=[RuntimeError("server unreachable"), True])
-        with _patch_create(remote), patch("ag2_extensions.e2b.sandbox.atexit") as exit_hooks:
+        with _patch_create(remote), patch("ag2_extension.e2b.sandbox.atexit") as exit_hooks:
             sandbox = E2BSandbox(workdir="/workspace")
             with pytest.raises(RuntimeError, match="read-only"):
                 await sandbox.__aenter__()

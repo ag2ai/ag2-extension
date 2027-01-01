@@ -16,39 +16,47 @@ explicit = true
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [project]
-name = "ag2-extensions"
+name = "ag2-extension"
 version = "0.1.0"
 description = "Extensions for the AG2 agent framework"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["ag2>=1.4.4,<2"]
+dependencies = ["ag2>=1.4.5,<2"]
 
 [project.optional-dependencies]
 afalens = ["torch>=2.5,<3", "transformers>=4.57,<6"]
 boxd = ["boxd>=0.3.0,<1"]
+daytona = ["daytona[v0-sdk]>=2.20.0,<3"]
+docker = ["docker>=6.0.0,<8"]
 e2b = ["e2b>=2.0.0,<3"]
+exa = ["exa-py>=2.12.1,<3"]
+firecrawl = ["firecrawl-py>=4.53,<5"]
 mi4afa = ["torch>=2.5,<3", "transformers>=4.57,<6", "safetensors>=0.4.3,<1"]
 monty = ["pydantic-monty>=1.7.0,<2"]
-tenki = ["tenki>=1.4.0,<2"]
+nlip = ["nlip-sdk>=0.1.0,<1", "nlip-server>=0.1.3,<1"]
+tenki = ["tenki>=1.4.2,<2"]
+tinyfish = ["tinyfish>=0.5,<0.12"]
 
 [dependency-groups]
 test = [
     "ag2[tracing]",
+    "aiohttp>=3.9,<4",
     "dirty-equals>=0.11,<0.12",
     "jinja2>=3.1",
     "pytest==9.1.1",
     "pytest-asyncio==1.4.0",
     "pytest-cov==7.1.0",
     "pytest-timeout>=2.4.0,<3",
+    "respx>=0.23.0,<0.24.0",
 ]
 
 lint = ["ruff==0.16.10", "codespell==2.4.3", "zizmor==1.30.1"]
 
 types = [
     { include-group = "test" },
-    "ag2-extensions[boxd,e2b,monty,tenki]",
+    "ag2-extension[boxd,daytona,docker,e2b,exa,firecrawl,monty,nlip,tenki,tinyfish]",
     "mypy==2.4.0",
 ]
 
@@ -65,7 +73,7 @@ timeout = 45
 
 [tool.coverage.run]
 branch = true
-source = ["ag2_extensions"]
+source = ["ag2_extension"]
 relative_files = true
 
 [tool.ruff]
@@ -76,7 +84,7 @@ preview = true
 
 [tool.ruff.lint]
 select = [
-    "E", "W", "C90", "N", "I", "F", "ASYNC", "C4", "Q", "SIM", "RUF022", "UP", "D417", "CPY001",
+    "E", "W", "C90", "N", "I", "F", "ASYNC", "C4", "Q", "SIM", "RUF022", "UP", "D417", "CPY001", "PLC0415",
 ]
 ignore = ["E501", "F403", "C901", "E402", "E721", "ASYNC109", "ASYNC240", "UP042"]
 
@@ -94,7 +102,7 @@ convention = "google"
 
 [tool.mypy]
 python_version = "3.11"
-files = ["ag2_extensions", "tests"]
+files = ["ag2_extension", "tests"]
 strict = true
 ignore_missing_imports = true
 plugins = ["pydantic.mypy", "ag2.mypy"]
@@ -103,9 +111,14 @@ show_error_codes = true
 # The SDK's NotFoundError constructor and Transformers model factories are untyped.
 untyped_calls_exclude = ["boxd.errors.NotFoundError", "transformers"]
 
+# Both NLIP packages are annotated but ship without py.typed markers.
+[[tool.mypy.overrides]]
+module = ["nlip_sdk.*", "nlip_server.*"]
+follow_untyped_imports = true
+
 # The types group deliberately omits the heavy torch/transformers stack.
 [[tool.mypy.overrides]]
-module = "ag2_extensions.mi4afa.*"
+module = "ag2_extension.mi4afa.*"
 disallow_any_unimported = false
 
 [[tool.mypy.overrides]]
