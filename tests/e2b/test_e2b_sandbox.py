@@ -12,11 +12,11 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 from ag2.annotations import Variable
+from ag2.testing import Gate
 from ag2.tools.sandbox import CodeAdapter, ExecResult, Sandbox
 from e2b import CommandExitException, InvalidArgumentException, NotFoundException, TimeoutException
 
 from ag2_extension.e2b.sandbox import E2BSandbox
-from tests._gate import Gate
 
 
 def _fake_remote(*, stdout: str = "ok\n", stderr: str = "", exit_code: int = 0) -> Any:

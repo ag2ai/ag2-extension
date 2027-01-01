@@ -19,11 +19,10 @@ import time
 import pytest
 from ag2 import Agent
 from ag2.events import ToolCallEvent, ToolErrorEvent, ToolResultEvent, ToolResultsEvent
-from ag2.testing import TestConfig, TrackingConfig
+from ag2.testing import Gate, TestConfig, TrackingConfig
 from dirty_equals import IsList, IsPartialDataclass, IsStr
 
 from ag2_extension.tealtiger import GovernanceMode, GovernancePolicy, TealTigerMiddleware
-from tests._gate import Gate
 
 
 class TestRateLimitValidation:

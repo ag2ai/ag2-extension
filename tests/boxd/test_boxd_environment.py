@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from ag2 import Context, Variable
+from ag2.testing import Gate
 from ag2.tools import SandboxCodeTool, SandboxShellTool
 from ag2.tools.sandbox import ExecResult, SandboxFactory, WorkdirAware
 from boxd import APIConnectionError, AuthenticationError
@@ -21,7 +22,6 @@ from boxd import ExecResult as BoxdExecResult
 
 from ag2_extension.boxd import BoxdEnvironment, BoxdResources
 from ag2_extension.boxd.sandbox import BoxdSandbox
-from tests._gate import Gate
 from tests.boxd._helpers import create_machine_after_release
 
 

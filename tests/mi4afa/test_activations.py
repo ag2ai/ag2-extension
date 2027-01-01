@@ -145,13 +145,11 @@ def test_hooks_are_removed_after_extraction(model: Any, tokenizer: Any) -> None:
     assert _hook_count(model) == 0
 
 
-def test_hooks_are_removed_when_the_forward_pass_fails(
-    model: Any, tokenizer: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    decoder = model.get_decoder()
-    monkeypatch.setattr(decoder, "forward", _raise_runtime_error)
-
-    with pytest.raises(RuntimeError, match="forward failed"):
+def test_hooks_are_removed_when_the_forward_pass_fails(model: Any, tokenizer: Any) -> None:
+    with (
+        model.get_decoder().register_forward_pre_hook(_raise_runtime_error),
+        pytest.raises(RuntimeError, match="forward failed"),
+    ):
         ActivationExtractor(model, tokenizer).extract(make_conversation(2))
     assert _hook_count(model) == 0
 
@@ -200,10 +198,7 @@ def test_concurrent_extraction_matches_serial(model: Any, tokenizer: Any) -> Non
         torch.testing.assert_close(got.values, expected)
 
 
-def test_model_id_comes_from_the_config(model: Any, tokenizer: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    extractor = ActivationExtractor(model, tokenizer)
-
-    monkeypatch.setattr(model.config, "_name_or_path", "org/tiny-llama")
-    assert extractor.model_id == "org/tiny-llama"
-    monkeypatch.setattr(model.config, "_name_or_path", "")
-    assert extractor.model_id is None
+@pytest.mark.parametrize("name", ["org/tiny-llama", ""])
+def test_model_id_comes_from_the_config(tokenizer: Any, name: str) -> None:
+    model = build_model(len(tokenizer), name_or_path=name)
+    assert ActivationExtractor(model, tokenizer).model_id == (name or None)

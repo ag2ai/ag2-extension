@@ -13,12 +13,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from ag2 import Context, Variable
+from ag2.testing import Gate
 from ag2.tools import SandboxCodeTool, SandboxShellTool
 from ag2.tools.sandbox import ExecResult, SandboxFactory, WorkdirAware
 
 from ag2_extension.e2b import E2BEnvironment
 from ag2_extension.e2b.sandbox import E2BSandbox
-from tests._gate import Gate
 
 
 def _fake_remote(sandbox_id: str = "sbx-1") -> Any:

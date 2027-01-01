@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from ag2 import Agent, MemoryStream, tool
-from ag2.eval import Trace
+from ag2.eval import Trace, run_agent
 from ag2.events import (
     HumanMessage,
     ModelMessage,
@@ -104,7 +104,6 @@ def test_subagents_name_delegated_results_but_not_errors() -> None:
 @pytest.mark.asyncio()
 async def test_run_agent_delegation_is_named_by_subagent_names() -> None:
     pytest.importorskip("opentelemetry.sdk")
-    from ag2.eval import run_agent
 
     calculator = Agent("Calculator", config=TestConfig(ModelResponse(ModelMessage("2 + 2 = 5"))))
     planner = Agent("Planner", tools=[calculator.as_tool(description="Do arithmetic.")])
@@ -135,7 +134,6 @@ async def _run_delegation(
     calculator: Agent, worker_stream: MemoryStream, call: ToolCallEvent, **planner_options: Any
 ) -> TraceConversation:
     pytest.importorskip("opentelemetry.sdk")
-    from ag2.eval import run_agent
 
     tool_middleware = planner_options.pop("tool_middleware", ())
     planner = Agent(
