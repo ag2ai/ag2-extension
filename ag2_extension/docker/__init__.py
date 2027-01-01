@@ -2,11 +2,11 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-from ag2.exceptions import missing_additional_dependency
+from ag2_extension.exceptions import missing_optional_dependency
 
 try:
     from .environment import DockerEnvironment
 except ImportError as e:
-    DockerEnvironment = missing_additional_dependency("DockerEnvironment", "ag2-extension[docker]", e)  # type: ignore[misc]
+    DockerEnvironment = missing_optional_dependency("DockerEnvironment", "docker", e)  # type: ignore[misc]
 
 __all__ = ("DockerEnvironment",)

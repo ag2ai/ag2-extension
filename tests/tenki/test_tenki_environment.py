@@ -2,47 +2,22 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Offline unit tests for TenkiEnvironment; the Tenki SDK is fully mocked."""
+"""Offline unit tests for TenkiEnvironment; no requests leave the process."""
 
 from copy import deepcopy
-from pathlib import PurePosixPath
-from types import SimpleNamespace
+from pathlib import Path, PurePosixPath
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from ag2 import Context, Variable
 from ag2.tools import SandboxCodeTool, SandboxShellTool
 from ag2.tools.sandbox import SandboxFactory, WorkdirAware
-from tenki import CommandResult
 
 from ag2_extension.tenki import TenkiEnvironment, TenkiResources
 from ag2_extension.tenki.sandbox import TenkiSandbox
-
-
-def _fake_remote() -> Any:
-    return SimpleNamespace(
-        id="sb-1",
-        state="RUNNING",
-        exec=AsyncMock(return_value=CommandResult(argv=["python3"], exit_code=0, stdout=b"ok\n")),
-        fs=SimpleNamespace(
-            write_bytes=AsyncMock(return_value=None),
-            remove=AsyncMock(return_value=None),
-        ),
-        close_if_open=AsyncMock(return_value=None),
-    )
-
-
-def _fake_client(remote: Any, workspace_ids: tuple[str, ...] = ("workspace-1",)) -> Any:
-    workspaces = tuple(SimpleNamespace(id=workspace_id, name="ws") for workspace_id in workspace_ids)
-    identity = SimpleNamespace(workspaces=workspaces)
-    return SimpleNamespace(
-        auth_token="test",  # pragma: allowlist secret
-        base_url="https://api.tenki.cloud",
-        create=AsyncMock(return_value=remote),
-        who_am_i=AsyncMock(return_value=identity),
-        close=AsyncMock(return_value=None),
-    )
+from tests._helpers import run_sdk_cases
+from tests.tenki._helpers import _fake_client, _fake_remote
 
 
 def _patch_async_client(client: Any) -> Any:
@@ -62,13 +37,15 @@ def test_invalid_durations_rejected() -> None:
 
 
 def test_declares_its_workdir_to_the_shell_tool() -> None:
-    # A Tenki sandbox runs as uid 1000 under a read-only root, so it works out of
-    # /home/tenki and cannot use the /workspace the shell tool otherwise assumes.
     env = TenkiEnvironment(api_key="test", workdir="/home/tenki/project")
 
     assert isinstance(env, WorkdirAware)
     assert env.workdir == PurePosixPath("/home/tenki/project")
     assert SandboxShellTool(env).workdir == PurePosixPath("/home/tenki/project")
+
+
+def test_tenki_sdk(tmp_path: Path) -> None:
+    run_sdk_cases(tmp_path, Path(__file__).with_name("tenki_sdk.py"), env={})
 
 
 @pytest.mark.asyncio

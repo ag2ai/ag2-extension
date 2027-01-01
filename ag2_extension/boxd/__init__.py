@@ -7,17 +7,13 @@
 Maintained by boxd.
 """
 
-from ag2.exceptions import missing_additional_dependency
+from ag2_extension.exceptions import missing_optional_dependency
 
 try:
     from .environment import BoxdEnvironment, BoxdResources
 except ImportError as e:
-    BoxdEnvironment = missing_additional_dependency(  # type: ignore[misc]
-        "BoxdEnvironment", "boxd>=0.3.0,<1", e
-    )
-    BoxdResources = missing_additional_dependency(  # type: ignore[misc]
-        "BoxdResources", "boxd>=0.3.0,<1", e
-    )
+    BoxdEnvironment = missing_optional_dependency("BoxdEnvironment", "boxd", e)  # type: ignore[misc]
+    BoxdResources = missing_optional_dependency("BoxdResources", "boxd", e)  # type: ignore[misc]
 
 __all__ = (
     "BoxdEnvironment",

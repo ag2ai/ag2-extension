@@ -17,7 +17,7 @@ from ag2.tools.code import CodeLanguage
 from ag2.tools.sandbox import CodeAdapter, LanguageRunner
 from tenki import AsyncClient
 
-from .sandbox import TenkiSandbox
+from .sandbox import UNRESOLVED_HOME, TenkiSandbox
 
 if TYPE_CHECKING:
     from ag2.context import ConversationContext
@@ -65,7 +65,7 @@ class TenkiEnvironment:
         resources: TenkiResources | None = None,
         timeout: float = 60,
         max_duration: float = 900,
-        workdir: str = "/home/tenki",
+        workdir: str | None = None,
     ) -> None:
         """Configure the sandboxes this factory hands out.
 
@@ -88,7 +88,7 @@ class TenkiEnvironment:
                 backstop that reclaims the sandbox if client cleanup never
                 runs. Must be > 0.
             workdir: Sandbox-side directory commands and relative paths
-                resolve against.
+                resolve against. Defaults to the guest user's home.
 
         Raises:
             ValueError: If ``timeout`` or ``max_duration`` is not positive.
@@ -108,14 +108,31 @@ class TenkiEnvironment:
         self._timeout = timeout
         self._max_duration = max_duration
         self._workdir = workdir
+        self._requires_context = any(
+            isinstance(value, Variable) for value in (api_key, api_url, workspace_id, name, image, env_vars)
+        )
 
         self._cache: dict[Hashable, TenkiSandbox] = {}
         self._cache_lock = threading.Lock()
 
     @property
     def workdir(self) -> PurePosixPath:
-        """Sandbox-side working directory commands and file writes resolve against."""
-        return PurePosixPath(self._workdir)
+        """Return the configured directory or the home of an unambiguous session.
+
+        Shell filters run before ``open(context)``. Until a session is known,
+        or when a ``Variable`` selects the session, use relative paths or set
+        an explicit ``workdir`` for absolute paths.
+        """
+        if self._workdir is not None:
+            return PurePosixPath(self._workdir)
+        # A context-free lookup must never borrow another tenant's home.
+        if self._requires_context:
+            return UNRESOLVED_HOME
+        with self._cache_lock:
+            if len(self._cache) != 1:
+                return UNRESOLVED_HOME
+            (sandbox,) = self._cache.values()
+            return UNRESOLVED_HOME if sandbox.closed else sandbox.workdir
 
     def code_environment(self, *, languages: tuple[CodeLanguage, ...] = ("python", "bash")) -> CodeAdapter:
         """A :class:`~ag2.tools.sandbox.CodeAdapter` wired for Tenki's guest image.
