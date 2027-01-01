@@ -2,13 +2,13 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-from ag2.exceptions import missing_additional_dependency
+from ag2_extension.exceptions import missing_optional_dependency
 
 try:
     from .environment import MontyEnvironment, MontyMount
 except ImportError as e:
-    MontyEnvironment = missing_additional_dependency("MontyEnvironment", "pydantic-monty>=1.7.0,<2", e)  # type: ignore[misc]
-    MontyMount = missing_additional_dependency("MontyMount", "pydantic-monty>=1.7.0,<2", e)  # type: ignore[misc]
+    MontyEnvironment = missing_optional_dependency("MontyEnvironment", "monty", e)  # type: ignore[misc]
+    MontyMount = missing_optional_dependency("MontyMount", "monty", e)  # type: ignore[misc]
 
 __all__ = (
     "MontyEnvironment",

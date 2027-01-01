@@ -21,7 +21,7 @@ Maintainer: Liang Wu (@wuliang211)
 Docs: https://docs.ag2.ai/latest/docs/user-guide/extensions/mi4afa
 """
 
-from ag2.exceptions import missing_additional_dependency
+from ag2_extension.exceptions import missing_optional_dependency
 
 from .prompt import (
     DEFAULT_POSTFIX,
@@ -35,20 +35,18 @@ from .prompt import (
 from .trace import TraceConversation, conversation_from_trace, subagent_names
 from .types import ActivationSite, Component, Conversation, FitReport, SiteScore, Turn
 
-_DEPENDENCIES = 'torch>=2.5,<3" "transformers>=4.57,<6" "safetensors>=0.4.3,<1'
-
 try:
     from .activations import ActivationExtractor, ConversationActivations
     from .attributor import Example, ProbeAttributor
     from .probe import LogisticProbe
     from .scorer import probe_failure_attribution
 except ImportError as e:
-    ActivationExtractor = missing_additional_dependency("ActivationExtractor", _DEPENDENCIES, e)  # type: ignore[misc]
-    ConversationActivations = missing_additional_dependency("ConversationActivations", _DEPENDENCIES, e)  # type: ignore[misc]
-    Example = missing_additional_dependency("Example", _DEPENDENCIES, e)  # type: ignore[misc]
-    LogisticProbe = missing_additional_dependency("LogisticProbe", _DEPENDENCIES, e)  # type: ignore[misc]
-    ProbeAttributor = missing_additional_dependency("ProbeAttributor", _DEPENDENCIES, e)  # type: ignore[misc]
-    probe_failure_attribution = missing_additional_dependency("probe_failure_attribution", _DEPENDENCIES, e)
+    ActivationExtractor = missing_optional_dependency("ActivationExtractor", "mi4afa", e)  # type: ignore[misc]
+    ConversationActivations = missing_optional_dependency("ConversationActivations", "mi4afa", e)  # type: ignore[misc]
+    Example = missing_optional_dependency("Example", "mi4afa", e)  # type: ignore[misc]
+    LogisticProbe = missing_optional_dependency("LogisticProbe", "mi4afa", e)  # type: ignore[misc]
+    ProbeAttributor = missing_optional_dependency("ProbeAttributor", "mi4afa", e)  # type: ignore[misc]
+    probe_failure_attribution = missing_optional_dependency("probe_failure_attribution", "mi4afa", e)
 
 __all__ = (
     "DEFAULT_POSTFIX",

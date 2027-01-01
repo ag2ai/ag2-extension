@@ -28,6 +28,9 @@ from tenki import (
 
 logger = logging.getLogger(__name__)
 
+# A bare "." would leave parent components intact in AG2's lexical shell path checks.
+UNRESOLVED_HOME = PurePosixPath("~")
+
 
 def _posix_exit_code(result: CommandResult) -> int:
     """Map a Tenki result onto the POSIX codes ``ExecResult`` promises.
@@ -98,7 +101,7 @@ class TenkiSandbox(SandboxBase):
 
     @property
     def workdir(self) -> PurePosixPath:
-        return self._workdir if self._workdir is not None else PurePosixPath("~")
+        return self._workdir if self._workdir is not None else UNRESOLVED_HOME
 
     @property
     def host_workdir(self) -> Path | None:

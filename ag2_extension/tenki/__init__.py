@@ -7,17 +7,13 @@
 Maintained by @camcalaquian and Tenki.
 """
 
-from ag2.exceptions import missing_additional_dependency
+from ag2_extension.exceptions import missing_optional_dependency
 
 try:
     from .environment import TenkiEnvironment, TenkiResources
 except ImportError as e:
-    TenkiEnvironment = missing_additional_dependency(  # type: ignore[misc]
-        "TenkiEnvironment", "tenki>=1.4.2,<2", e
-    )
-    TenkiResources = missing_additional_dependency(  # type: ignore[misc]
-        "TenkiResources", "tenki>=1.4.2,<2", e
-    )
+    TenkiEnvironment = missing_optional_dependency("TenkiEnvironment", "tenki", e)  # type: ignore[misc]
+    TenkiResources = missing_optional_dependency("TenkiResources", "tenki", e)  # type: ignore[misc]
 
 __all__ = (
     "TenkiEnvironment",

@@ -37,7 +37,7 @@ for export in (MontyEnvironment, MontyMount):
     try:
         export()
     except ImportError as exc:
-        assert 'pip install "pydantic-monty>=1.7.0,<2"' in str(exc)
+        assert 'pip install "ag2-extension[monty]"' in str(exc)
     else:
         raise AssertionError("Expected an installation hint")
 """,

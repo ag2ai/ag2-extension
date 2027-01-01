@@ -4260,16 +4260,16 @@ wheels = [
 
 [[package]]
 name = "tenki"
-version = "1.4.2"
+version = "1.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "grpcio" },
     { name = "protobuf" },
     { name = "websocket-client" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/24/58/cfb1b3b704e012fb67cf288a901313a0b4eda8b17d8f5bf1c1006a8d1880/tenki-1.4.2.tar.gz", hash = "sha256:ef9aaeb6a7d989788407eaf1b363c84fba925ffba585e26ef5fddcec137e3048", size = 346482, upload-time = "2026-11-09T16:16:31.57Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/88/3c89ffb21dcfe6667a13b39c659c64a48370c6ba7b0c553fdeaea55537f6/tenki-1.15.0.tar.gz", hash = "sha256:0638011885ba08e6ce47ae3ecade769dee295592f1e4cd86fc8ceb21fbefdc59", size = 568361, upload-time = "2026-12-29T08:18:19.397Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/82/d20a6ba61b8b414150fbda72542492c95c1662093c967a67f794534fe62f/tenki-1.4.2-py3-none-any.whl", hash = "sha256:b3faa0589229fa4f0fa47bb2b8d9b779be1f392e685c4a7c66a26ae84b1ee297", size = 226958, upload-time = "2026-11-09T16:16:29.887Z" },
+    { url = "https://files.pythonhosted.org/packages/51/58/dfe2731de78030294f8479555cdf0ecd1f208e124015011f95bdb5f98c1a/tenki-1.15.0-py3-none-any.whl", hash = "sha256:ca332cfd3ed08205b099b74bbbcd5a63b1941fbdcc57dfeb26a1589d53d9c829", size = 325094, upload-time = "2026-12-29T08:18:17.89Z" },
 ]
 
 [[package]]

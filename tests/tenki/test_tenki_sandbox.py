@@ -6,8 +6,6 @@
 
 import asyncio
 from pathlib import PurePosixPath
-from types import SimpleNamespace
-from typing import Any
 from unittest.mock import AsyncMock, call
 
 import pytest
@@ -16,37 +14,7 @@ from ag2.tools.sandbox import ExecResult
 from tenki import CommandResult, CommandTimeoutError
 
 from ag2_extension.tenki.sandbox import TenkiSandbox
-
-
-def _fake_remote(
-    *,
-    result: CommandResult | None = None,
-    state: str = "RUNNING",
-) -> Any:
-    pwd = CommandResult(argv=["/bin/pwd", "-P"], exit_code=0, stdout=b"/home/tenki\n")
-    command_result = result or CommandResult(argv=["echo", "ok"], exit_code=0, stdout=b"ok\n")
-    return SimpleNamespace(
-        id="sb-1",
-        state=state,
-        wait_ready=AsyncMock(return_value=None),
-        exec=AsyncMock(side_effect=lambda *argv, **_: pwd if argv == ("/bin/pwd", "-P") else command_result),
-        fs=SimpleNamespace(
-            write_bytes=AsyncMock(return_value=None),
-            remove=AsyncMock(return_value=None),
-        ),
-        close_if_open=AsyncMock(return_value=None),
-    )
-
-
-def _fake_client(remote: Any) -> Any:
-    identity = SimpleNamespace(workspaces=(SimpleNamespace(id="workspace-1", name="ws"),))
-    return SimpleNamespace(
-        auth_token="test",  # pragma: allowlist secret
-        base_url="https://api.tenki.cloud",
-        create=AsyncMock(return_value=remote),
-        who_am_i=AsyncMock(return_value=identity),
-        close=AsyncMock(return_value=None),
-    )
+from tests.tenki._helpers import _fake_client, _fake_remote
 
 
 class TestConstruction:
@@ -91,15 +59,10 @@ class TestExec:
 
         # `ExecResult.output` is contracted to arrive already trimmed.
         assert actual == ExecResult(output="out\nerr", exit_code=3)
-        assert remote.exec.await_args_list[0] == call("/bin/pwd", "-P", cwd=".", timeout=30)
-        remote.exec.assert_awaited_with(
-            "python",
-            "-c",
-            "print(42)",
-            cwd="/home/tenki",
-            env={"FOO": "bar"},
-            timeout=12,
-        )
+        assert remote.exec.await_args_list == [
+            call("/bin/pwd", "-P", cwd=".", timeout=30),
+            call("python", "-c", "print(42)", cwd="/home/tenki", env={"FOO": "bar"}, timeout=12),
+        ]
 
     async def test_empty_argv_returns_failure(self) -> None:
         sandbox = TenkiSandbox(client=_fake_client(_fake_remote()), create_options={})
@@ -274,9 +237,10 @@ class TestFileIO:
 
 @pytest.mark.asyncio
 class TestLifecycle:
-    async def test_invalid_home_terminates_created_sandbox(self) -> None:
+    @pytest.mark.parametrize(("exit_code", "stdout"), [(0, b"relative\n"), (1, b"/home/sandbox\n")])
+    async def test_invalid_home_terminates_created_sandbox(self, exit_code: int, stdout: bytes) -> None:
         remote = _fake_remote()
-        remote.exec = AsyncMock(return_value=CommandResult(argv=["/bin/pwd", "-P"], exit_code=0, stdout=b"relative\n"))
+        remote.exec = AsyncMock(return_value=CommandResult(argv=["/bin/pwd", "-P"], exit_code=exit_code, stdout=stdout))
         sandbox = TenkiSandbox(client=_fake_client(remote), create_options={})
         with pytest.raises(RuntimeError, match="working directory"):
             await sandbox.__aenter__()

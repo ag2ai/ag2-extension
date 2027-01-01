@@ -5,47 +5,19 @@
 """Offline unit tests for TenkiEnvironment; no requests leave the process."""
 
 from copy import deepcopy
-from pathlib import PurePosixPath
-from types import SimpleNamespace
+from pathlib import Path, PurePosixPath
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from ag2 import Context, Variable
 from ag2.tools import SandboxCodeTool, SandboxShellTool
 from ag2.tools.sandbox import SandboxFactory, WorkdirAware
-from ag2.tools.sandbox.adapter import ShellAdapter
-from tenki import AsyncClient, CommandResult
 
 from ag2_extension.tenki import TenkiEnvironment, TenkiResources
 from ag2_extension.tenki.sandbox import TenkiSandbox
-
-
-def _fake_remote() -> Any:
-    pwd = CommandResult(argv=["/bin/pwd", "-P"], exit_code=0, stdout=b"/home/sandbox\n")
-    result = CommandResult(argv=["python3"], exit_code=0, stdout=b"ok\n")
-    return SimpleNamespace(
-        id="sb-1",
-        state="RUNNING",
-        exec=AsyncMock(side_effect=lambda *argv, **_: pwd if argv == ("/bin/pwd", "-P") else result),
-        fs=SimpleNamespace(
-            write_bytes=AsyncMock(return_value=None),
-            remove=AsyncMock(return_value=None),
-        ),
-        close_if_open=AsyncMock(return_value=None),
-    )
-
-
-def _fake_client(remote: Any, workspace_ids: tuple[str, ...] = ("workspace-1",)) -> Any:
-    workspaces = tuple(SimpleNamespace(id=workspace_id, name="ws") for workspace_id in workspace_ids)
-    identity = SimpleNamespace(workspaces=workspaces)
-    return SimpleNamespace(
-        auth_token="test",  # pragma: allowlist secret
-        base_url="https://api.tenki.cloud",
-        create=AsyncMock(return_value=remote),
-        who_am_i=AsyncMock(return_value=identity),
-        close=AsyncMock(return_value=None),
-    )
+from tests._helpers import run_sdk_cases
+from tests.tenki._helpers import _fake_client, _fake_remote
 
 
 def _patch_async_client(client: Any) -> Any:
@@ -72,33 +44,12 @@ def test_declares_its_workdir_to_the_shell_tool() -> None:
     assert SandboxShellTool(env).workdir == PurePosixPath("/home/tenki/project")
 
 
+def test_tenki_sdk(tmp_path: Path) -> None:
+    run_sdk_cases(tmp_path, Path(__file__).with_name("tenki_sdk.py"), env={})
+
+
 @pytest.mark.asyncio
 class TestOpen:
-    @pytest.mark.parametrize("token", ["tk_test", "lx_test"])
-    async def test_sdk_accepts_both_key_prefixes(self, token: str) -> None:
-        async with AsyncClient(auth_token=token, base_url="http://127.0.0.1:1") as client:
-            assert client.auth_token == token
-
-    async def test_default_home_is_scoped_before_open_and_resolved_once_per_session(self) -> None:
-        remote = _fake_remote()
-        with _patch_async_client(_fake_client(remote)):
-            async with TenkiEnvironment(api_key="test") as factory:
-                assert SandboxShellTool(factory).workdir == PurePosixPath("~")
-                shell = ShellAdapter(factory, ignore=[])
-                assert "Access denied" in await shell.run("cat ../note.txt")
-                remote.exec.assert_not_awaited()
-                async with factory.open() as sandbox:
-                    assert sandbox.workdir == PurePosixPath("/home/sandbox")
-                    await sandbox.put_file(PurePosixPath("note.txt"), b"ok")
-                assert await shell.run("cat note.txt") == "ok"
-                async with factory.open() as reused:
-                    await reused.remove_file(PurePosixPath("note.txt"))
-
-        assert remote.exec.await_count == 2
-        assert remote.exec.await_args.kwargs["cwd"] == "/home/sandbox"
-        remote.fs.write_bytes.assert_awaited_once_with("/home/sandbox/note.txt", b"ok")
-        remote.fs.remove.assert_awaited_once_with("/home/sandbox/note.txt", recursive=False)
-
     async def test_open_yields_tenki_sandbox_with_bounded_lifecycle(self) -> None:
         remote = _fake_remote()
         client = _fake_client(remote)
