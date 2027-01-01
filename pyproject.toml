@@ -6,7 +6,7 @@ build-backend = "uv_build"
 module-root = "."
 source-exclude = ["tests"]
 
-# Use CPU wheels for the mi4afa tests instead of pulling in CUDA on Linux.
+# Use CPU wheels for the AFALens and MI4AFA tests instead of pulling in CUDA on Linux.
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
@@ -26,6 +26,7 @@ requires-python = ">=3.11"
 dependencies = ["ag2>=1.4.5,<2"]
 
 [project.optional-dependencies]
+afalens = ["torch>=2.5,<3", "transformers>=4.57,<6"]
 boxd = ["boxd>=0.3.0,<1"]
 daytona = ["daytona[v0-sdk]>=2.20.0,<3"]
 docker = ["docker>=6.0.0,<8"]

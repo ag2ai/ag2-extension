@@ -48,6 +48,7 @@ Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, search th
 | [TealTiger](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
 | [Compaction verifier](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/compaction_verifier) | Compare blocked and repeated tool calls with full and compacted conversation histories. | None |
 | [mi4afa](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/mi4afa) | Use model activations to identify which agent and turn likely caused a failure. | `mi4afa` |
+| [AFALens](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/afalens) | Identify the responsible agent, decisive step, and error mode in a failed run using a single language model. | `afalens` |
 
 ### Search toolkits
 
@@ -181,6 +182,47 @@ asyncio.run(main())
 Monty starts a fresh Python session for each call. To share state across successful calls in the same agent turn, use `MontyEnvironment(scope="turn")`.
 
 If your AG2 version includes [`CodeModeTool`](https://github.com/ag2ai/ag2/blob/6346fada8fead39e76f310752ae200e0415337e6/website/docs/user-guide/tools/code_execution.mdx#call-host-functions-from-python), Monty programs can call the host functions you select. Use the default `scope="call"` for Code Mode.
+
+### Diagnose a failed run with AFALens
+
+Install the `afalens` extra from a local checkout with `python -m pip install ".[afalens]"` and choose a Llama, Qwen2, or Qwen3 chat model. AFALens uses the same model to identify the responsible agent, locate the decisive step, and check which of your error definitions fits that step. It requires no training data.
+
+In this example the analyst makes a calculation error and the writer repeats the answer.
+
+```python
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from ag2_extension.afalens import (
+    AFALensAttributor,
+    Conversation,
+    ErrorMode,
+    Event,
+    afalens_failure_attribution,
+)
+
+model_id = "Qwen/Qwen3-0.6B"
+tokenizer = AutoTokenizer.from_pretrained(model_id)
+model = AutoModelForCausalLM.from_pretrained(model_id, attn_implementation="sdpa").eval()
+modes = [
+    ErrorMode("math", "Arithmetic error", "The calculation gives a wrong numerical result."),
+    ErrorMode("task", "Task misunderstanding", "The answer solves a different problem."),
+    ErrorMode("copy", "Copying error", "A value is transcribed incorrectly."),
+]
+attributor = AFALensAttributor(model, tokenizer, modes)
+run = Conversation.sequential(
+    "Add 12, 18 and 20.",
+    [Event("Analyst", "12 + 18 + 20 = 60."), Event("Writer", "The sum is 60.")],
+)
+print(attributor.attribute(run))
+
+scorer = afalens_failure_attribution(attributor, assume_sequential=True)
+```
+
+For recorded AG2 runs, pass `scorers=[scorer]` to `ag2.eval.evaluate_traces` with the task in `inputs["input"]`. The scorer puts the error mode in `Feedback.value` and the full `Attribution` in `Feedback.detail`. Its zero-based `decisive_step` points into the original `trace.events`, including any skipped events in the numbering.
+
+Use `assume_sequential=True` when each agent saw every previous action. For parallel runs, supply `visibility` instead. This callback maps each retained trace index to all earlier indices visible to that action. For example, `visibility=lambda trace: {0: (), 1: (), 2: (0, 1)}` describes two independent actions followed by one that sees both.
+
+Use a fast tokenizer with a chat template and distinct single tokens for ` Yes` and ` No`. Choose at least two category names with distinct token sequences, none a prefix of another. To inspect per-event scores, category scores, and token counts, call `attributor.diagnose(run)`.
 
 ## Development
 
