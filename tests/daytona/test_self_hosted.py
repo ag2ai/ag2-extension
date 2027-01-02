@@ -13,6 +13,7 @@ from ag2 import Context, Variable
 from ag2.testing import Gate
 from ag2.tools.sandbox import ExecResult
 from daytona import DEFAULT_V2_API_URL, DaytonaError, DaytonaTimeoutError
+from daytona.v0 import Image
 from daytona.v2 import ImageBuilder
 from dirty_equals import IsPartialDict
 
@@ -170,6 +171,24 @@ async def test_failed_self_hosted_create_never_falls_back_to_cloud(
     assert local.commands == []
     assert local.deletes == []
     assert api.credentials == []
+
+
+async def test_v0_image_rejected_before_connecting(local: DaytonaApi) -> None:
+    image = Image.debian_slim("3.12").pip_install("pandas")
+    async with DaytonaEnvironment(api_url=local.url, api_key="local-key", image=image) as factory:  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="registry reference.*snapshot"):
+            async with factory.open():
+                pass
+    assert local.credentials == []
+
+
+async def test_non_string_image_from_context_rejected_before_connecting(local: DaytonaApi, context: Context) -> None:
+    context.variables["image"] = {"ref": "python:3.12"}
+    async with DaytonaEnvironment(api_url=local.url, api_key="local-key", image=Variable("image")) as factory:
+        with pytest.raises(ValueError, match="registry reference.*snapshot"):
+            async with factory.open(context):
+                pass
+    assert local.credentials == []
 
 
 async def test_v2_builder_rejected_before_connecting(api: DaytonaApi) -> None:

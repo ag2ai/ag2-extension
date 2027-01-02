@@ -103,7 +103,8 @@ class DaytonaEnvironment:
 
         Raises:
             ValueError: If both ``snapshot`` and ``image`` are given, a number
-                of seconds is less than 1, or a v2 image builder is used on v0.
+                of seconds is less than 1, or a non-string ``image`` is supplied
+                on self-hosted v0 (checked when opening the sandbox).
         """
         if (
             snapshot is not None
@@ -159,8 +160,11 @@ class DaytonaEnvironment:
         if snapshot is not None and image is not None:
             raise ValueError("Specify either `snapshot` or `image`, not both.")
         self_hosted_url = _self_hosted_url(api_url)
-        if self_hosted_url and isinstance(image, ImageBuilder):
-            raise ValueError("`ImageBuilder` requires Daytona v2. Use a registry reference or snapshot on v0.")
+        if self_hosted_url and image is not None and not isinstance(image, str):
+            raise ValueError(
+                "On self-hosted Daytona v0, pass a registry reference string as `image` or use `snapshot` instead. "
+                "`ImageBuilder` requires Daytona v2."
+            )
         # Keep the v0 region setting for callers moving to v2.
         target = target or _ambient("DAYTONA_TARGET")
 
