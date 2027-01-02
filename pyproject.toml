@@ -17,7 +17,7 @@ torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [project]
 name = "ag2-extension"
-version = "0.1.0"
+version = "0.2.0"
 description = "Extensions for the AG2 agent framework"
 readme = "README.md"
 license = "Apache-2.0"
