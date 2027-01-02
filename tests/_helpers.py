@@ -8,6 +8,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING
 from uuid import uuid4
 from xml.etree import ElementTree
 
@@ -15,8 +16,11 @@ from ag2.events import ModelResponse, ToolCallEvent, ToolCallsEvent, ToolResultE
 from ag2.testing import ModelCall
 from coverage import Coverage
 
+if TYPE_CHECKING:
+    from ag2.events import ToolResult
 
-def assert_tool_round(before: ModelCall, after: ModelCall, call: ToolCallEvent, output: str) -> None:
+
+def assert_tool_round(before: ModelCall, after: ModelCall, call: ToolCallEvent, output: "str | ToolResult") -> None:
     calls = ToolCallsEvent([call])
     result = ToolResultEvent.from_call(call, output)
     assert after.messages == (
