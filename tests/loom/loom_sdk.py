@@ -15,10 +15,17 @@ from loom import Agent as LoomAgent
 from loom.errors import AuthInsufficient
 from loom.session_protection import AutomaticCaptureSuppressed, SessionProtection, observation_scope
 
-from ag2_extension.loom import LoomMemory, LoomMemoryToolkit, LoomRecallPolicy, LoomSearchResponse
+from ag2_extension.loom import (
+    LoomMemory,
+    LoomMemoryHit,
+    LoomMemoryToolkit,
+    LoomRecallPolicy,
+    LoomSaveResponse,
+    LoomSearchResponse,
+)
 from tests._helpers import assert_tool_round
 
-from ._helpers import invoke
+from ._helpers import RECALL_HEADER, invoke
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,7 +52,7 @@ class TestLoomSDK:
         hit = {
             "memory_key": "day",
             "memory_type": "semantic",
-            "content_excerpt": "Tuesday",
+            "content_excerpt": "  Tuesday\n",
             "distance": 0.9,
             "similarity": 0.1,
             "below_threshold": True,
@@ -68,10 +75,19 @@ class TestLoomSDK:
             await assistant.ask("deploy?")
             [call] = config.calls
             assert call.messages == (ModelRequest([TextInput("deploy?")]),)
-            [block] = call.prompt
-            assert "Tuesday" in block
-            await invoke(toolkit, "loom_search", {"query": "deploy?"})
-            await invoke(toolkit, "loom_save", {"memory_key": "day", "value": "Tuesday", "files": []})
+            assert call.prompt == (RECALL_HEADER + r'"  Tuesday\n"',)
+            await invoke(
+                toolkit,
+                "loom_search",
+                {"query": "deploy?"},
+                expected=LoomSearchResponse("deploy?", True, [LoomMemoryHit("day", "  Tuesday\n", 0.1)]),
+            )
+            await invoke(
+                toolkit,
+                "loom_save",
+                {"memory_key": "day", "value": "Tuesday", "files": []},
+                expected=LoomSaveResponse("day", version=1),
+            )
 
         await memory.close()
         with pytest.raises(RuntimeError, match="closed"):
@@ -136,7 +152,7 @@ class TestLoomSDK:
         tool = LoomMemoryToolkit(memory).search()
         policy = LoomRecallPolicy(memory)
         try:
-            await invoke(tool, "loom_search", {"query": "deploy?"})
+            await invoke(tool, "loom_search", {"query": "deploy?"}, expected=LoomSearchResponse("deploy?", False))
         finally:
             await memory.close()
         with pytest.raises(RuntimeError, match="closed"):
@@ -185,7 +201,12 @@ class TestLoomSDK:
             org="acme", namespace="support", base_url=_BASE_URL, api_key="test", auto_run=False
         ) as client:
             async with LoomMemory(client) as memory:
-                await invoke(LoomMemoryToolkit(memory), "loom_search", {"query": "first"})
+                await invoke(
+                    LoomMemoryToolkit(memory),
+                    "loom_search",
+                    {"query": "first"},
+                    expected=LoomSearchResponse("first", False),
+                )
             await memory.close()
             await client.memory.search("second")
         assert search.call_count == 2

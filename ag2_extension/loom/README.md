@@ -39,7 +39,7 @@ async with LoomMemory(org="acme", namespace="support", user_id="alice") as memor
     print(reply.body)
 ```
 
-`LoomMemory` shares one client between both tools and recall. It reads `LOOM_BASE_URL` and `LOOM_API_KEY` by default, or accepts `base_url` and `api_key`. `async with` flushes pending writes and closes the client on exit. Without a context manager, call `await memory.close()` in a `finally` block.
+`LoomMemory` shares one client between both tools and recall. It reads `LOOM_BASE_URL` and `LOOM_API_KEY` by default, or accepts `base_url` and `api_key`. `async with` creates the client on entry, then flushes pending writes and closes the client on exit. Without a context manager, the first search or save creates the client. Call `await memory.close()` in a `finally` block.
 
 `LoomMemory` disables the SDK's automatic runs even when `LOOM_AUTO_RUN=1`: an automatic run can store the first search query as its goal. If you already manage an async `loom.Agent`, pass it as `LoomMemory(client, user_id="alice")` instead of supplying connection options. `LoomMemory` never closes or reconfigures a client you supply. For recall, construct that client with `auto_run=False`; the policy rejects clients with automatic runs enabled.
 
@@ -75,13 +75,15 @@ Create a separate memory, policy and conversation history for each authenticated
 
 Register `middleware=[LoomRecallPolicy(memory)]` before any trimming middleware. Recall checks each model request separately. It skips empty, service-only and multipart requests without repeating an earlier query. A later single text message from `run.enqueue()` is eligible even when the initial request was skipped.
 
-On AG2 1.4.5, an empty `ask(stream=stream)` can cause queued service text to be stored as user input. Direct registration preserves the service origin before AG2 merges the inbox and records the request, so `Agent.resume()` skips it too. An explicit queued user message still counts as user input.
+On AG2 1.4.5, an empty `ask(stream=stream)` can cause queued service text to be stored as user input. Direct registration preserves the service origin before AG2 merges the inbox and records the request, so `Agent.resume()` skips it too.
+
+If you start an empty `agent.run()` and a middleware waits for input in `on_turn`, put it **before recall**: `middleware=[wait_for_input, LoomRecallPolicy(memory)]`. Otherwise, a `run.enqueue()` during that wait can arrive after recall has classified the empty request as service input. AG2 then records the message as service input and skips recall, including on replay.
 
 **Only enable recall on replay if you trust the recorded message origins.** For older or imported histories that may label service text as user input, resume with an agent without recall. The original origin cannot be recovered from those events. Using the policy inside a generic `AssemblerMiddleware` also skips the pre-merge check; use that form only if the application guarantees a user request on every turn.
 
 `LoomRecallPolicy` and `loom_search` pass `auto_touch=False` to avoid updating recall counters or reinforcement. Recall searches again before each model call, including after a tool result. One explicit `loom_search` between two model calls therefore makes three searches. After `loom_save`, the next search may still precede indexing. If a recall request fails, the exception propagates and the model is not called.
 
-The policy adds one `## Relevant memories from Loom` section, up to 8,192 characters including the heading. It skips hits that do not fit and adds nothing if none fit. Each hit is quoted as a JSON string and labeled as untrusted data. This formatting does not prevent prompt injection. Only enable automatic recall for sources you trust to influence the model's system prompt. For other sources, register just `toolkit.search()` and review results before acting on them.
+The policy adds one `## Relevant memories from Loom` section, up to 8,192 characters including the heading. It skips blank hits and hits that do not fit, and adds nothing if none fit. Each remaining hit is quoted as a JSON string with its original whitespace and labeled as untrusted data. This formatting does not prevent prompt injection. Only enable automatic recall for sources you trust to influence the model's system prompt. For other sources, register just `toolkit.search()` and review results before acting on them.
 
 Create a separate `LoomRecallPolicy(memory)` for each conversation. Override settings for recall alone with `LoomRecallPolicy(memory, top_k=3)`. For automatic recall without model-controlled tools, keep the middleware and omit `tools` from the example. For tools without automatic recall, omit the middleware.
 

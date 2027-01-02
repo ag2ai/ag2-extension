@@ -312,8 +312,8 @@ def _search_response(
     for hit in result:
         if honour_abstain and hit.below_threshold:
             continue
-        content = hit.content_excerpt.strip()
-        if not content:
+        content = hit.content_excerpt
+        if not content or content.isspace():
             continue
         hits.append(
             LoomMemoryHit(
@@ -493,9 +493,10 @@ class LoomRecallPolicy:
     requests and includes only whole memories that fit the prompt budget.
 
     Register as ``middleware=[LoomRecallPolicy(memory)]`` to check the original
-    input before AG2 merges the service inbox. A generic assembler sees only
-    the merged request. Explicit options affect only this policy. Use one
-    policy per conversation; no toolkit is required.
+    input before AG2 merges the service inbox. Place middleware that waits for
+    user input before recall. A generic assembler sees only the merged request.
+    Explicit options affect only this policy. Use one policy per conversation;
+    no toolkit is required.
 
     Attributes:
         name: Policy name used by the assembler.

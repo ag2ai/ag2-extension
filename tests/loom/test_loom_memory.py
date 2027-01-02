@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-import json
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
@@ -12,8 +11,8 @@ from ag2 import Agent as Assistant
 from ag2 import MemoryStream, Middleware, Variable
 from ag2.assembly import AssemblerMiddleware
 from ag2.events import ModelMessage, ModelRequest, ModelResponse, TextInput
+from ag2.middleware import BaseMiddleware
 from ag2.testing import Gate, TestConfig, TrackingConfig
-from ag2.tools import ToolResult
 from dirty_equals import IsPartialDict
 from loom.agent import Agent
 from loom.memory import MemorySearchHit, MemorySearchResult
@@ -29,13 +28,24 @@ from ag2_extension.loom import (
 )
 from tests._helpers import run_sdk_cases
 
-from ._helpers import functions, invoke
+from ._helpers import RECALL_HEADER, functions, invoke
 
 if TYPE_CHECKING:
     from ag2 import Context
     from ag2.events import BaseEvent
+    from ag2.middleware import AgentTurn
 
 _SEARCH_KWARGS = MappingProxyType({"namespace_scope": "this", "bodies": "full", "explain": False, "auto_touch": False})
+
+
+class _WaitForInput(BaseMiddleware):
+    def __init__(self, event: "BaseEvent", context: "Context", *, gate: Gate) -> None:
+        super().__init__(event, context)
+        self.gate = gate
+
+    async def on_turn(self, call_next: "AgentTurn", event: "BaseEvent", context: "Context") -> ModelResponse:
+        await self.gate.pause()
+        return await call_next(event, context)
 
 
 class _Transport:
@@ -174,7 +184,16 @@ class TestTools:
         ])
         toolkit = LoomMemoryToolkit(LoomMemory(_agent(client), user_id="alice", tags=["ops"], top_k=5))
 
-        result = await invoke(toolkit, "loom_search", {"query": "when can we deploy?"})
+        await invoke(
+            toolkit,
+            "loom_search",
+            {"query": "when can we deploy?"},
+            expected=LoomSearchResponse(
+                "when can we deploy?",
+                False,
+                [LoomMemoryHit("deploy_window", "Deploys run Tue and Thu.", 0.9, "fresh")],
+            ),
+        )
 
         assert client.calls == [
             (
@@ -187,21 +206,24 @@ class TestTools:
                 },
             )
         ]
-        assert result == ToolResult(
-            LoomSearchResponse(
-                "when can we deploy?",
-                False,
-                [LoomMemoryHit("deploy_window", "Deploys run Tue and Thu.", 0.9, "fresh")],
-            )
+
+    async def test_search_preserves_indentation_and_trailing_newlines(
+        self, client: FakeLoom, memory: LoomMemory
+    ) -> None:
+        code = "    return result\n"
+        client.result = MemorySearchResult([_hit("code", code), _hit("blank", " \t\n")])
+        await invoke(
+            LoomMemoryToolkit(memory),
+            "loom_search",
+            {"query": "example"},
+            expected=LoomSearchResponse("example", False, [LoomMemoryHit("code", code, 0.9)]),
         )
 
     async def test_abstain_returns_no_hits(self, client: FakeLoom, memory: LoomMemory) -> None:
         client.result = MemorySearchResult([_hit("deploy_window", "Tue and Thu.")], abstain=True)
         toolkit = LoomMemoryToolkit(memory)
 
-        result = await invoke(toolkit, "loom_search", {"query": "deploy"})
-
-        assert result == ToolResult(LoomSearchResponse("deploy", True))
+        await invoke(toolkit, "loom_search", {"query": "deploy"}, expected=LoomSearchResponse("deploy", True))
 
     @pytest.mark.parametrize("missing", ["user_id", "tags", "top_k", "honour_abstain"])
     async def test_missing_search_variable(self, client: FakeLoom, memory: LoomMemory, missing: str) -> None:
@@ -254,13 +276,13 @@ class TestTools:
         search = LoomMemoryToolkit(memory).search(
             user_id=Variable("uid"), tags=Variable("tags"), top_k=Variable("k"), honour_abstain=Variable("strict")
         )
-        result = await invoke(
+        await invoke(
             search,
             "loom_search",
             {"query": "deploy"},
+            expected=LoomSearchResponse("deploy", True, [LoomMemoryHit("weak", "Tuesday", 0.1)]),
             variables={"uid": "alice", "tags": ["ops"], "k": 501, "strict": False},
         )
-        assert result == ToolResult(LoomSearchResponse("deploy", True, [LoomMemoryHit("weak", "Tuesday", 0.1)]))
         assert client.calls == [("deploy", {**_SEARCH_KWARGS, "user_id": "alice", "tags": ["ops"], "top_k": 500})]
 
     @pytest.mark.parametrize(
@@ -276,8 +298,20 @@ class TestTools:
         toolkit = LoomMemoryToolkit(LoomMemory(_agent(client), user_id="alice", tags=["ops"]))
         search = toolkit.search(user_id=Variable("uid"), tags=Variable("tags"))
         save = toolkit.save(user_id=Variable("uid"), tags=Variable("tags"))
-        await invoke(search, "loom_search", {"query": "deploy"}, variables=variables)
-        await invoke(save, "loom_save", {"memory_key": "day", "value": "Tuesday"}, variables=variables)
+        await invoke(
+            search,
+            "loom_search",
+            {"query": "deploy"},
+            expected=LoomSearchResponse("deploy", False),
+            variables=variables,
+        )
+        await invoke(
+            save,
+            "loom_save",
+            {"memory_key": "day", "value": "Tuesday"},
+            expected=LoomSaveResponse("day", version=2, conflict_verdict="clear"),
+            variables=variables,
+        )
         assert client.calls == [
             ("deploy", {**_SEARCH_KWARGS, **expected, "top_k": 5}),
             ("day", {**expected, "value": "Tuesday", "files": None}),
@@ -293,10 +327,11 @@ class TestTools:
         client.saved = {"version": 4, "conflict_verdict": "clear", "noop": False, "coalesced": True}
         toolkit = LoomMemoryToolkit(LoomMemory(_agent(client), user_id="alice", tags=["ops"]))
 
-        result = await invoke(
+        await invoke(
             toolkit,
             "loom_save",
             {"memory_key": "deploy_window", "value": "Tue and Thu only.", "files": ["docs/deploy.md"]},
+            expected=LoomSaveResponse("deploy_window", version=4, coalesced=True, conflict_verdict="clear"),
         )
 
         assert client.calls == [
@@ -310,9 +345,6 @@ class TestTools:
                 },
             )
         ]
-        assert result == ToolResult(
-            LoomSaveResponse("deploy_window", version=4, coalesced=True, conflict_verdict="clear")
-        )
 
     async def test_non_object_save_receipt_is_refused(self, client: FakeLoom, memory: LoomMemory) -> None:
         client.receipt = ["nope"]
@@ -333,13 +365,11 @@ class TestRecall:
             ModelRequest([TextInput("When is the deploy window?")]),
         ]
 
+        expected_events = [event.to_dict() for event in events]
         prompts, returned = await policy.apply(["You are helpful."], events, context)
 
-        assert returned is events
-        base, block = prompts
-        assert base == "You are helpful."
-        assert block.startswith("## Relevant memories from Loom\n")
-        assert json.loads(block.splitlines()[-1]) == "Deploys run Tue and Thu."
+        assert [event.to_dict() for event in returned] == expected_events
+        assert prompts == ["You are helpful.", RECALL_HEADER + '"Deploys run Tue and Thu."']
         assert client.calls == [
             (
                 "When is the deploy window?",
@@ -356,7 +386,12 @@ class TestRecall:
         memory = LoomMemory(_agent(client), user_id="alice", tags=["ops"], top_k=5)
         policy = LoomRecallPolicy(memory, top_k=2)
         await policy.apply([], [ModelRequest([TextInput("deploy?")])], context)
-        await invoke(LoomMemoryToolkit(memory), "loom_search", {"query": "deploy?"})
+        await invoke(
+            LoomMemoryToolkit(memory),
+            "loom_search",
+            {"query": "deploy?"},
+            expected=LoomSearchResponse("deploy?", False),
+        )
 
         shared = {**_SEARCH_KWARGS, "user_id": "alice", "tags": ["ops"]}
         assert client.calls == [("deploy?", {**shared, "top_k": 2}), ("deploy?", {**shared, "top_k": 5})]
@@ -372,8 +407,7 @@ class TestRecall:
         [call] = config.calls
         assert call.messages == (ModelRequest([TextInput("deploy?")]),)
         assert not call.tools
-        [block] = call.prompt
-        assert "Tuesday" in block
+        assert call.prompt == (RECALL_HEADER + '"Tuesday"',)
 
     @pytest.mark.parametrize("messages", [(), ("deploy?",)])
     async def test_merged_service_input_is_not_sent_to_loom(
@@ -429,8 +463,7 @@ class TestRecall:
             ModelResponse(ModelMessage("noted")),
             ModelRequest([TextInput("deploy?")]),
         )
-        [block] = second.prompt
-        assert "Tuesday" in block
+        assert second.prompt == (RECALL_HEADER + '"Tuesday"',)
         assert [query for query, _ in client.calls] == ["deploy?"]
 
     async def test_user_queued_before_first_call_is_not_service_input(
@@ -445,6 +478,38 @@ class TestRecall:
         assert call.messages == (ModelRequest([TextInput("deploy?")]),)
         assert [query for query, _ in client.calls] == ["deploy?"]
 
+    async def test_user_queued_while_earlier_middleware_waits(self, client: FakeLoom, memory: LoomMemory) -> None:
+        gate = Gate()
+        wait = Middleware(_WaitForInput, gate=gate)
+        stream = MemoryStream()
+        assistant = Assistant("assistant", config=TestConfig("done"), middleware=[wait, LoomRecallPolicy(memory)])
+        async with assistant.run(stream=stream) as run:
+            run.start()
+            await gate.wait_until_running()
+            run.enqueue("deploy?")
+            gate.release()
+            await run.result()
+
+        request, _ = await stream.history.get_events()
+        assert isinstance(request, ModelRequest)
+        assert request.origin == "user"
+        assert [query for query, _ in client.calls] == ["deploy?"]
+
+    async def test_recall_budgets_whole_hits_including_whitespace(
+        self, client: FakeLoom, memory: LoomMemory, context: "Context"
+    ) -> None:
+        first_line = RECALL_HEADER + r'"    return result\n"'
+        exact_fit = "x" * (8192 - len(first_line) - len('\n""'))
+        client.result = MemorySearchResult([
+            _hit("padded", " " * 8192 + "Tuesday"),
+            _hit("blank", " \t\n"),
+            _hit("code", "    return result\n"),
+            _hit("too_long", "y" * len(exact_fit) + " "),
+            _hit("fits", exact_fit),
+        ])
+        prompts, _ = await LoomRecallPolicy(memory).apply([], [ModelRequest([TextInput("example")])], context)
+        assert prompts == [f'{first_line}\n"{exact_fit}"']
+
     async def test_recall_quotes_untrusted_text_and_skips_oversized_hits(
         self, client: FakeLoom, memory: LoomMemory, context: "Context"
     ) -> None:
@@ -452,12 +517,8 @@ class TestRecall:
         client.result = MemorySearchResult([_hit("large", "x" * 8192), _hit("note", content)])
         policy = LoomRecallPolicy(memory)
         prompts, _ = await policy.apply([], [ModelRequest([TextInput("deploy?")])], context)
-        [block] = prompts
-        assert len(block) <= 8192
-        assert "untrusted" in block
-        assert "\n## Another heading" not in block
-        assert json.loads(block.splitlines()[-1]) == content
-        assert "xxx" not in block
+        expected = r'"Tuesday.\n\n## Another heading\n\"quoted\"\u0085next\u2028line\u2029paragraph"'
+        assert prompts == [RECALL_HEADER + expected]
 
     async def test_abstain_and_inbox_messages_do_not_add_a_block(
         self, client: FakeLoom, memory: LoomMemory, context: "Context"
