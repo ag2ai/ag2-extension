@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from typing import Annotated
 from unittest.mock import Mock
 
+import ag2.tools
 import pytest
 from ag2 import Agent, Context, Inject, MemoryStream, TextInput, Variable
 from ag2.context import ConversationContext
@@ -29,13 +30,13 @@ def _script(*steps: ToolCallEvent | list[ToolCallEvent]) -> TrackingConfig:
     return TrackingConfig(TestConfig(*steps, "done"))
 
 
-def _outputs(config: TrackingConfig) -> list[str]:
+def _outputs(config: TrackingConfig, name: str = "run_code") -> list[str]:
     outputs: list[str] = []
     for call in config.calls[1:]:
         batch = call.messages[-1]
         assert isinstance(batch, ToolResultsEvent)
         for result in batch.results:
-            if result.name == "run_code":
+            if result.name == name:
                 [part] = result.result.parts
                 assert isinstance(part, TextInput)
                 outputs.append(part.content)
@@ -110,6 +111,69 @@ async def test_snapshot_survives_failed_step_until_turn_ends() -> None:
 @pytest.mark.skipif(not hasattr(ConversationContext, "_turn_state"), reason="AG2 lacks agent turn state support")
 @pytest.mark.asyncio
 class TestMontyTurn:
+    @pytest.mark.skipif(not hasattr(ag2.tools, "CodeModeTool"), reason="AG2 lacks CodeModeTool")
+    async def test_code_mode_reuses_results_only_during_one_ask(self) -> None:
+        calls = []
+
+        async def search_memory(query: str) -> list[dict[str, int]]:
+            calls.append(query)
+            return [{"id": 7}]
+
+        async def read_sources(source_id: int) -> str:
+            calls.append(str(source_id))
+            return "source text"
+
+        def program(code: str) -> ToolCallEvent:
+            return ToolCallEvent("code_mode", arguments=json.dumps({"code": code}))
+
+        check_empty = "print('results' in state)"
+        config = _script(
+            program("state['results'] = await tools.search_memory(query='example')\nlen(state['results'])"),
+            program("await tools.read_sources(source_id=state['results'][0]['id'])"),
+        )
+        async with MontyEnvironment(scope="turn", max_processes=1) as env:
+            mode = getattr(ag2.tools, "CodeModeTool")(env, tools=[search_memory, read_sources])
+            agent = Agent("a", tools=[mode], config=config)
+            reply = await agent.ask("search and read")
+            assert calls == ["example", "7"]
+            assert _outputs(config, "code_mode") == ["1", "source text"]
+            continued = _script(program(check_empty))
+            await reply.ask("continue", config=continued)
+            assert _outputs(continued, "code_mode") == ["False\n"]
+            separate = _script(program(check_empty))
+            await agent.ask("new turn", config=separate)
+            assert _outputs(separate, "code_mode") == ["False\n"]
+
+    @pytest.mark.skipif(not hasattr(ag2.tools, "CodeModeTool"), reason="AG2 lacks CodeModeTool")
+    async def test_code_mode_rolls_back_unfinished_calls(self) -> None:
+        started, cleaned = asyncio.Event(), asyncio.Event()
+
+        async def hold() -> None:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cleaned.set()
+                raise ValueError("cleanup failed")
+
+        async def ready() -> None:
+            await started.wait()
+
+        steps = [
+            "state['x'] = 42",
+            "state['x'] = 0\npending = tools.hold()\nawait tools.ready()",
+            "state['x']",
+        ]
+        calls = [ToolCallEvent("code_mode", arguments=json.dumps({"code": code})) for code in steps]
+        config = TrackingConfig(TestConfig(*calls, "done", raise_tool_errors=False))
+        async with asyncio.timeout(10), MontyEnvironment(scope="turn", max_processes=2) as env:
+            mode = getattr(ag2.tools, "CodeModeTool")(env, tools=[hold, ready])
+            await Agent("a", tools=[mode], config=config).ask("check rollback")
+        assert cleaned.is_set()
+        _, error, value = _outputs(config, "code_mode")
+        assert "Await all tool calls" in error
+        assert value == "42"
+
     async def test_turn_restores_python_but_not_across_asks(self) -> None:
         stream = MemoryStream()
         async with MontyEnvironment(scope="turn", max_processes=1, max_checkouts_per_worker=1) as env:

@@ -181,7 +181,26 @@ asyncio.run(main())
 
 Monty starts a fresh Python session for each call. To share state across successful calls in the same agent turn, use `MontyEnvironment(scope="turn")`.
 
-If your AG2 version includes [`CodeModeTool`](https://github.com/ag2ai/ag2/blob/6346fada8fead39e76f310752ae200e0415337e6/website/docs/user-guide/tools/code_execution.mdx#call-host-functions-from-python), Monty programs can call the host functions you select. Use the default `scope="call"` for Code Mode.
+### Reuse search results in Code Mode
+
+With [`CodeModeTool`](https://github.com/ag2ai/ag2/pull/3973) and `MontyEnvironment(scope="turn")`, each program gets a fresh interpreter and the current `tools` catalog. Tell the agent to save reusable data in the `state` dictionary. For example, with `CodeModeTool(env, tools=[search_memory, read_sources])` it can run these programs in successive steps of one `agent.ask()`.
+
+```python
+# First program
+state["results"] = await tools.search_memory(query="example")
+len(state["results"])
+```
+
+```python
+# Next program
+await tools.read_sources(source_id=state["results"][0]["id"])
+```
+
+Only `state` persists. It starts empty on every ask, including `reply.ask()`. Use JSON values with string keys. Saving a tool, function, pending call or other unsupported value fails the whole update. The name `state` is reserved in `inputs` only for turn-scoped callback programs.
+
+Await every tool call. If a program leaves a callback running, Monty cancels it and rejects the update. Programs on the same environment run one at a time within a turn. A host tool that runs nested Python needs a separate environment.
+
+Monty saves `state` after execution and cleanup succeed. The UTF-8 JSON must fit `max_snapshot_bytes` (8 MiB by default) and the decoded data must fit the worker’s memory budget during validation. Errors, cancellation and timeouts preserve the previous data. Ordinary `run_code` snapshots stay separate. The default `scope="call"` shares nothing between programs.
 
 ## Development
 
