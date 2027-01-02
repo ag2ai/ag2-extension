@@ -32,7 +32,7 @@
   <a href="https://discord.gg/pAbnFJrkgZ">Join Discord</a>
 </p>
 
-Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, search the web, or talk to other agents over NLIP. You can also set rules for tool calls and investigate why a run failed. All extensions ship in one Python package. Install only the dependencies you need.
+Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, search the web, share memory across sessions, or talk to other agents over NLIP. You can also set rules for tool calls and investigate why a run failed. All extensions ship in one Python package. Install only the dependencies you need.
 
 ## Extensions
 
