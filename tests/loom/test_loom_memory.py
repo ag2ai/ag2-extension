@@ -16,7 +16,7 @@ from loom.agent import Agent
 from loom.memory import MemorySearchHit, MemorySearchResult
 from loom.sync import SyncAgent
 
-from ag2_extensions.loom import LoomMemoryHit, LoomMemoryToolkit, LoomRecallPolicy, LoomSaveResponse, LoomSearchResponse
+from ag2_extension.loom import LoomMemoryHit, LoomMemoryToolkit, LoomRecallPolicy, LoomSaveResponse, LoomSearchResponse
 
 from ._helpers import functions, invoke
 

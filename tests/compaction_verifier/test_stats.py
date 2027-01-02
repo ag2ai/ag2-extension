@@ -9,13 +9,13 @@ from fractions import Fraction
 
 import pytest
 
-from ag2_extensions.compaction_verifier import (
+from ag2_extension.compaction_verifier import (
     PermutationTestTooLargeError,
     bootstrap_mean,
     exact_permutation_test,
     exact_sign_test,
 )
-from ag2_extensions.compaction_verifier.stats import median
+from ag2_extension.compaction_verifier.stats import median
 
 
 class TestMedian:

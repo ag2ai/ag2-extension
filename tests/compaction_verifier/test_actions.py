@@ -14,8 +14,8 @@ from ag2.events import (
     ToolResultsEvent,
 )
 
-from ag2_extensions.compaction_verifier import actions_from_events, call_signature
-from ag2_extensions.compaction_verifier.actions import actions_with_positions
+from ag2_extension.compaction_verifier import actions_from_events, call_signature
+from ag2_extension.compaction_verifier.actions import actions_with_positions
 
 from .conftest import record_trajectory
 

@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("torch")
 import torch
 
-from ag2_extensions.mi4afa import LogisticProbe
+from ag2_extension.mi4afa import LogisticProbe
 
 
 def _separable(rows: int = 400, dims: int = 8, seed: int = 0) -> tuple[torch.Tensor, torch.Tensor]:

@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-_INSTALL = 'pip install "clickhouse-loom>=1.4.2,<1.5"'
+_INSTALL = 'pip install "ag2-extension[loom]"'
 
 
 def deny_loom(event: str, args: tuple[object, ...]) -> None:
@@ -20,10 +20,10 @@ def deny_loom(event: str, args: tuple[object, ...]) -> None:
 if __name__ == "__main__":
     sys.addaudithook(deny_loom)
 
-from ag2_extensions.loom import LoomMemoryToolkit, LoomRecallPolicy  # noqa: E402
+from ag2_extension.loom import LoomMemoryToolkit, LoomRecallPolicy  # noqa: E402
 
 if __name__ == "__main__":
-    assert "ag2_extensions.loom.memory" not in sys.modules
+    assert "ag2_extension.loom.memory" not in sys.modules
 
 
 async def main() -> None:

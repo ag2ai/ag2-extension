@@ -7,16 +7,16 @@
   </a>
 </p>
 
-<h1 align="center">AG2 Extensions</h1>
+<h1 align="center">AG2 Extension</h1>
 
 <p align="center">
-  <a href="https://github.com/ag2ai/ag2-extensions/actions/workflows/checks.yml">
-    <img src="https://github.com/ag2ai/ag2-extensions/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks">
+  <a href="https://github.com/ag2ai/ag2-extension/actions/workflows/checks.yml">
+    <img src="https://github.com/ag2ai/ag2-extension/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks">
   </a>
-  <a href="https://github.com/ag2ai/ag2-extensions/blob/main/pyproject.toml">
+  <a href="https://github.com/ag2ai/ag2-extension/blob/main/pyproject.toml">
     <img src="https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white" alt="Python 3.11+">
   </a>
-  <a href="https://github.com/ag2ai/ag2-extensions/blob/main/LICENSE">
+  <a href="https://github.com/ag2ai/ag2-extension/blob/main/LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-green" alt="Apache 2.0 license">
   </a>
   <a href="https://discord.gg/pAbnFJrkgZ">
@@ -32,36 +32,96 @@
   <a href="https://discord.gg/pAbnFJrkgZ">Join Discord</a>
 </p>
 
-Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, set rules for tool calls, share memory across sessions, or investigate why a run failed. All eight extensions ship in one Python package. Install only the dependencies you need.
+Give [AG2](https://github.com/ag2ai/ag2) agents a sandbox to run code, search the web, share memory across sessions, or talk to other agents over NLIP. You can also set rules for tool calls and investigate why a run failed. All extensions ship in one Python package. Install only the dependencies you need.
 
 ## Extensions
 
 | Extension | What you can do | Extra |
 | --- | --- | --- |
-| [Monty](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/monty) | Run Python locally in a sandbox without a cloud account. | `monty` |
-| [boxd](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/boxd) | Run commands on a reusable machine and keep files between tool calls. | `boxd` |
-| [E2B](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/e2b) | Run code and shell commands in a cloud sandbox built from an E2B template. | `e2b` |
-| [Tenki](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tenki) | Run commands in a cloud sandbox with configurable CPU, memory, and disk limits. | `tenki` |
-| [TealTiger](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
-| [Compaction verifier](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/compaction_verifier) | Compare blocked and repeated tool calls with full and compacted conversation histories. | None |
-| [mi4afa](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/mi4afa) | Use model activations to identify which agent and turn likely caused a failure. | `mi4afa` |
-| [ClickHouse Loom](https://github.com/ag2ai/ag2-extensions/tree/main/ag2_extensions/loom) | Search and save shared memory on a self-hosted ClickHouse Loom server, and add matching memories to the prompt. | `loom` |
+| [Monty](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/monty) | Run Python locally in a sandbox without a cloud account. | `monty` |
+| [boxd](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/boxd) | Run commands on a reusable machine and keep files between tool calls. | `boxd` |
+| [Daytona](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/daytona) | Run code and commands in a [Daytona](#daytona) sandbox on Cloud v2 or a self-hosted v0 server. | `daytona` |
+| [Docker](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/docker) | Run code and commands in a reusable container on a running Docker engine. | `docker` |
+| [E2B](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/e2b) | Run code and shell commands in a cloud sandbox built from an E2B template. | `e2b` |
+| [Tenki](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tenki) | Run commands in a cloud sandbox with configurable CPU, memory, and disk limits. | `tenki` |
+| [NLIP](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/nlip) | Serve an agent over NLIP or use a remote NLIP agent as a model provider. | `nlip` |
+| [TealTiger](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tealtiger) | Restrict tools, validate arguments, and rate-limit calls without a second model. | None |
+| [Compaction verifier](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/compaction_verifier) | Compare blocked and repeated tool calls with full and compacted conversation histories. | None |
+| [mi4afa](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/mi4afa) | Use model activations to identify which agent and turn likely caused a failure. | `mi4afa` |
+| [ClickHouse Loom](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/loom) | Search and save shared memory on a self-hosted ClickHouse Loom server, and add matching memories to the prompt. | `loom` |
+
+### Search toolkits
+
+Import these tools from [`ag2_extension.tools.search`](https://github.com/ag2ai/ag2-extension/tree/main/ag2_extension/tools/search). An extra installs a provider's SDK, not its API key.
+
+| Toolkit | What you can do | Extra |
+| --- | --- | --- |
+| `ExaToolkit` | Search the web, find similar pages, fetch content, and get answers with citations. | `exa` |
+| `FirecrawlToolkit` | Search the web and news, or read a page as Markdown, HTML, or links. | `firecrawl` |
+| `GlasserToolkit` | Search the web and look up people and companies. | None |
+| `KeenableSearchToolkit` | Search the web and fetch pages without an API key. | None |
+| `SerplySearchToolkit` | Search the web, news, and scholarly publications. | None |
+| `TinyFishSearchToolkit` | Search the web and extract content from browser-rendered pages. | `tinyfish` |
+| `XquikSearchToolkit` | Search public posts on X. | None |
 
 ## Getting started
 
 ### Installation
 
-Use **Python 3.11+**. Install AG2 Extensions with the Monty extra and a compatible version of AG2 (`>=1.4.4,<2`):
+Use **Python 3.11+**. Install [`ag2-extension`](https://pypi.org/project/ag2-extension/) with the Monty extra and a compatible version of AG2 (`>=1.4.5,<2`):
 
 ```sh
-python -m pip install "ag2-extensions[monty]"
+python -m pip install "ag2-extension[monty]"
 ```
 
-Replace `[monty]` with another extra or combine extras like `[monty,e2b]`. For TealTiger and the compaction verifier, remove `[monty]` from the command.
+Replace `[monty]` with another extra or combine extras like `[docker,exa,nlip]`. For entries marked **None**, install `ag2-extension` without extras.
 
 From a local checkout, use `python -m pip install .` for the base package or `python -m pip install ".[monty]"` for the examples below.
 
-Import extensions from `ag2_extensions` (for example, `ag2_extensions.monty`) and core tools from `ag2.tools`.
+### Migrate existing imports
+
+Replace `ag2.extensions` with `ag2_extension`. Keep the rest of the module path and the class names unchanged. Core tools still come from `ag2.tools`.
+
+```diff
+ from ag2.tools import SandboxShellTool
+-from ag2.extensions.docker import DockerEnvironment
+-from ag2.extensions.nlip import NlipConfig, NlipServer
+-from ag2.extensions.tools.search import ExaToolkit
++from ag2_extension.docker import DockerEnvironment
++from ag2_extension.nlip import NlipConfig, NlipServer
++from ag2_extension.tools.search import ExaToolkit
+```
+
+### Daytona
+
+`ag2-extension[daytona]` installs Daytona SDK 2.x with both API clients. `DaytonaEnvironment` uses Cloud v2 by default. Pass `api_url` to connect to a self-hosted v0 server.
+
+```python
+from ag2_extension.daytona import DaytonaEnvironment
+
+cloud = DaytonaEnvironment()  # The SDK reads DAYTONA_API_KEY.
+self_hosted = DaytonaEnvironment(
+    api_url="https://daytona.example.org/api",
+    api_key="<your-self-hosted-api-key>",
+)
+```
+
+You can pass `api_key` directly for either server. If you omit `api_url`, the extension checks `DAYTONA_API_URL` for a self-hosted server before selecting Cloud v2.
+
+On self-hosted v0, `snapshot` selects a native snapshot. Use a registry reference for `image`. As before, `resources` applies only to `image`, and the server controls sandbox lifetime.
+
+When moving from `ag2-extension` 0.1.0 to Cloud v2, check these arguments:
+
+| Argument | On Daytona v2 |
+| --- | --- |
+| `api_url` | Omit for Cloud v2. Both standard Cloud URLs also select v2. Set `DAYTONA_V2_API_URL` for a regional or test v2 endpoint. |
+| `snapshot` | Exact name or ID of an image pulled, built or captured on Daytona v2. Names are not rewritten. Daytona copies v0 snapshots to v2 as images, but a copied one cannot be started yet. Pass the image it was made from as `image` instead. |
+| `image` | A registry reference, as before. Replace `daytona.Image` with `daytona.v2.ImageBuilder`. |
+| `resources` | Same units. It now also applies when you don't set `image`. |
+| `lifetime` | New. Daytona v2 deletes every sandbox after a set time, even one in use. The default is a day. |
+| `create_timeout` | New. Seconds a sandbox has to start, including its image and the wait for free capacity. The default is 300. |
+
+Daytona's default image has Python and Bash but no Node.js. To run JavaScript, use an image such as `node:22`. Commands start in the image's working directory, which is `/root` in the default image. The v2 SDK reads environment variables from the running process, not from `.env` files.
 
 ### Run Python locally
 
@@ -70,7 +130,7 @@ Try the sandbox before connecting a model. This script prints `385`, the sum of 
 ```python
 import asyncio
 
-from ag2_extensions.monty import MontyEnvironment
+from ag2_extension.monty import MontyEnvironment
 
 
 async def main() -> None:
@@ -89,7 +149,7 @@ asyncio.run(main())
 For this example, install the OpenAI adapter and set `OPENAI_API_KEY` in your environment. The [AG2 quick start](https://docs.ag2.ai/docs/user-guide/quick-start/) covers model setup.
 
 ```sh
-python -m pip install "ag2[openai]>=1.4.4,<2"
+python -m pip install "ag2[openai]>=1.4.5,<2"
 ```
 
 ```python
@@ -99,14 +159,12 @@ from ag2 import Agent
 from ag2.config import OpenAICompletionsConfig
 from ag2.tools import SandboxCodeTool
 
-from ag2_extensions.monty import MontyEnvironment
-from ag2_extensions.tealtiger import GovernancePolicy, TealTigerMiddleware
+from ag2_extension.monty import MontyEnvironment
+from ag2_extension.tealtiger import GovernancePolicy, TealTigerMiddleware
 
 
 async def main() -> None:
-    limits = TealTigerMiddleware(
-        policies=[GovernancePolicy.rate_limit(max_calls=5, window_seconds=60)]
-    )
+    limits = TealTigerMiddleware(policies=[GovernancePolicy.rate_limit(max_calls=5, window_seconds=60)])
     async with MontyEnvironment() as env:
         agent = Agent(
             "analyst",
@@ -121,7 +179,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-Monty starts a fresh Python session for each call. To share state across successful calls in the same agent turn, use `MontyEnvironment(scope="turn")`. This requires [AG2 turn state support](https://github.com/ag2ai/ag2/pull/3884), which AG2 1.4.4 does not provide.
+Monty starts a fresh Python session for each call. To share state across successful calls in the same agent turn, use `MontyEnvironment(scope="turn")`.
 
 If your AG2 version includes [`CodeModeTool`](https://github.com/ag2ai/ag2/blob/6346fada8fead39e76f310752ae200e0415337e6/website/docs/user-guide/tools/code_execution.mdx#call-host-functions-from-python), Monty programs can call the host functions you select. Use the default `scope="call"` for Code Mode.
 
@@ -148,4 +206,4 @@ uv run --locked --no-default-groups --group test --extra monty pytest tests/mont
 
 ## License
 
-AG2 Extensions is licensed under the [Apache License 2.0](https://github.com/ag2ai/ag2-extensions/blob/main/LICENSE).
+AG2 Extension is licensed under the [Apache License 2.0](https://github.com/ag2ai/ag2-extension/blob/main/LICENSE).

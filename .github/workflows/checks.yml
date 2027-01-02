@@ -87,7 +87,7 @@ jobs:
           python-version: "3.11"
       - name: Resolve the minimum supported AG2 version
         if: matrix.ag2 == 'minimum'
-        run: uv lock --upgrade-package 'ag2==1.4.4'
+        run: uv lock --upgrade-package 'ag2==1.4.5'
       - name: Resolve the latest compatible AG2 version
         if: matrix.ag2 == 'latest'
         run: uv lock --upgrade-package ag2

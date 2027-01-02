@@ -15,13 +15,13 @@ pytest.importorskip("torch")
 pytest.importorskip("transformers")
 import torch
 
-from ag2_extensions.mi4afa import (
+from ag2_extension.mi4afa import (
     ActivationExtractor,
     ActivationSite,
     ConversationActivations,
     ProbeAttributor,
 )
-from ag2_extensions.mi4afa.attributor import _same_agent, _split
+from ag2_extension.mi4afa.attributor import _same_agent, _split
 
 from .conftest import build_model, make_conversation
 
@@ -261,8 +261,8 @@ def test_fit_and_attribute_with_a_real_model(model: Any, tokenizer: Any) -> None
     assert attributor.evaluate(conversations[:2]).count == 2
 
 
-def test_save_and_load_round_trip(model: Any, tokenizer: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(model.config, "_name_or_path", "org/tiny-llama")
+def test_save_and_load_round_trip(tokenizer: Any, tmp_path: Path) -> None:
+    model = build_model(len(tokenizer), name_or_path="org/tiny-llama")
     attributor = _real_attributor(model, tokenizer)
     conversations = _real_conversations(8)
     attributor.fit(conversations)
@@ -296,13 +296,11 @@ def _saved_probe(model: Any, tokenizer: Any, path: Path) -> tuple[ProbeAttributo
     return attributor, conversations
 
 
-def test_load_warns_when_the_same_architecture_comes_from_another_path(
-    model: Any, tokenizer: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(model.config, "_name_or_path", "org/tiny-llama")
-    attributor, conversations = _saved_probe(model, tokenizer, tmp_path)
+def test_load_warns_when_the_same_architecture_comes_from_another_path(tokenizer: Any, tmp_path: Path) -> None:
+    original = build_model(len(tokenizer), name_or_path="org/tiny-llama")
+    attributor, conversations = _saved_probe(original, tokenizer, tmp_path)
 
-    monkeypatch.setattr(model.config, "_name_or_path", "/models/tiny-llama")
+    model = build_model(len(tokenizer), name_or_path="/models/tiny-llama")
     with pytest.warns(
         UserWarning, match="trained on 'org/tiny-llama' and is loaded with '/models/tiny-llama'.*matches"
     ):
@@ -318,17 +316,15 @@ def test_load_rejects_a_model_with_a_different_architecture(model: Any, tokenize
         ProbeAttributor.load(tmp_path, build_model(len(tokenizer), layers=3), tokenizer)
 
 
-def test_load_accepts_a_probe_saved_without_a_fingerprint(
-    model: Any, tokenizer: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(model.config, "_name_or_path", "org/tiny-llama")
-    attributor, conversations = _saved_probe(model, tokenizer, tmp_path)
+def test_load_accepts_a_probe_saved_without_a_fingerprint(tokenizer: Any, tmp_path: Path) -> None:
+    original = build_model(len(tokenizer), name_or_path="org/tiny-llama")
+    attributor, conversations = _saved_probe(original, tokenizer, tmp_path)
     config_file = tmp_path / "probe.json"
     config = json.loads(config_file.read_text(encoding="utf-8"))
     del config["model_fingerprint"]
     config_file.write_text(json.dumps(config), encoding="utf-8")
 
-    monkeypatch.setattr(model.config, "_name_or_path", "/models/tiny-llama")
+    model = build_model(len(tokenizer), name_or_path="/models/tiny-llama")
     with pytest.warns(UserWarning, match="records no architecture to compare"):
         loaded = ProbeAttributor.load(tmp_path, model, tokenizer)
 

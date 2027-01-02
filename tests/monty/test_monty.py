@@ -4,14 +4,13 @@
 
 import asyncio
 import json
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING
 
+import pydantic_monty as monty
 import pytest
-from ag2 import Agent, Context, MemoryStream, TextInput, Variable
+from ag2 import Agent, Context, TextInput, Variable
 from ag2.events import ToolCallEvent, ToolResultsEvent
 from ag2.testing import TestConfig, TrackingConfig
 from ag2.tools import SandboxCodeTool
@@ -19,24 +18,7 @@ from ag2.tools.code import CodeLanguage, CodeRunResult
 from ag2.tools.sandbox import CommandSandbox, FileSandbox, InterpreterAdapter
 from dirty_equals import IsPartialDict
 
-from ag2_extensions.monty import MontyEnvironment, MontyMount
-
-if TYPE_CHECKING:
-    import pydantic_monty as monty
-else:
-    monty = pytest.importorskip("pydantic_monty")
-
-
-@pytest.fixture
-def context() -> Context:
-    return Context(stream=MemoryStream())
-
-
-def test_core_tools_do_not_load_monty_when_installed() -> None:
-    subprocess.run(
-        [sys.executable, "-c", "import sys, ag2.tools; assert 'pydantic_monty' not in sys.modules"],
-        check=True,
-    )
+from ag2_extension.monty import MontyEnvironment, MontyMount
 
 
 async def _agent_output(
